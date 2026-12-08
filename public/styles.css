@@ -696,52 +696,6 @@ body[data-chat-bg="dark"] .msg-meta { color: #ADB5BD; }
 /* 말풍선 자동 링크 */
 .msg-inline-link { color: #1971C2; text-decoration: underline; word-break: break-all; }
 
-/* ③ 전달 모달 */
-.forward-list { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
-.forward-room-btn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--input-bg);
-  border: 1px solid var(--border-color);
-  text-align: left;
-  font-size: 13px;
-  font-weight: 600;
-}
-.forward-room-btn:hover { background: var(--kakao-yellow); color: var(--kakao-brown); border-color: transparent; }
-
-/* ④ 예약 알림 배너 및 목록 */
-.reminder-bar {
-  background: #FFF9DB;
-  color: #3A1D1D;
-  border-bottom: 1px solid #FFE066;
-  padding: 8px 16px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-}
-.reminder-badge { background: #FF922B; color: #FFFFFF; font-weight: 700; padding: 2px 7px; border-radius: 6px; flex-shrink: 0; }
-.reminder-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-.schedule-list-wrap { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 6px; }
-.schedule-list { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; }
-.schedule-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  background: var(--input-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  font-size: 12px;
-}
-.schedule-item-info { min-width: 0; flex: 1; }
-.schedule-item-time { font-weight: 700; color: var(--warning); font-size: 11px; }
-.schedule-item-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }
-
 /* 말풍선 원클릭 액션 바 */
 .msg-actions { display: flex; flex-wrap: wrap; gap: 4px; opacity: 0.82; transition: opacity 0.15s ease; }
 .msg-row:hover .msg-actions { opacity: 1; }
