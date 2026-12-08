@@ -530,6 +530,7 @@ body[data-chat-bg="dark"] .msg-meta { color: #ADB5BD; }
 
 /* 화면 캡처 편집 모달 */
 #captureModal { padding: 8px; }
+#captureModal.is-fullscreen-backdrop { padding: 0; }
 .capture-modal-card {
   width: 96vw;
   height: 94dvh;
@@ -548,6 +549,27 @@ body[data-chat-bg="dark"] .msg-meta { color: #ADB5BD; }
   border-radius: 0;
   resize: none;
 }
+.capture-modal-card.is-fullscreen .modal-header {
+  padding: 6px 12px;
+}
+.capture-modal-card.is-fullscreen .modal-header h3 {
+  font-size: 14px;
+}
+.capture-modal-card.is-fullscreen #captureHint {
+  display: none;
+}
+.capture-modal-card.is-fullscreen .modal-body {
+  padding: 6px 8px;
+  gap: 6px;
+}
+.capture-modal-card.is-fullscreen .modal-footer {
+  margin-top: 2px;
+}
+.capture-modal-card.is-fullscreen .capture-canvas-wrap {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+}
 .capture-modal-card .modal-body {
   flex: 1;
   min-height: 0;
@@ -564,17 +586,13 @@ body[data-chat-bg="dark"] .msg-meta { color: #ADB5BD; }
   background: #14171A;
   border-radius: 10px;
   border: 1px solid var(--border-color);
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 8px;
+  padding: 4px;
 }
 #captureCanvas {
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
   display: block;
   cursor: crosshair;
   touch-action: none;

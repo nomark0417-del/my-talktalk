@@ -512,6 +512,20 @@
     return c;
   }
 
+  function fitCaptureCanvasToWrap() {
+    const current = captureHistory[captureHistory.length - 1];
+    const wrap = el.captureCanvas?.parentElement;
+    if (!current || !wrap) return;
+    const rect = wrap.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    const pad = el.captureModalCard.classList.contains('is-fullscreen') ? 0 : 8;
+    const availW = Math.max(100, rect.width - pad);
+    const availH = Math.max(100, rect.height - pad);
+    const scale = Math.min(availW / current.width, availH / current.height);
+    el.captureCanvas.style.width = `${Math.floor(current.width * scale)}px`;
+    el.captureCanvas.style.height = `${Math.floor(current.height * scale)}px`;
+  }
+
   function renderCaptureCanvas(overlayRect = null) {
     const current = captureHistory[captureHistory.length - 1];
     if (!current) return;
@@ -547,6 +561,7 @@
     el.captureDimLabel.textContent = `${current.width} × ${current.height} px`;
     el.captureUndoBtn.disabled = captureHistory.length <= 1;
     el.captureResetBtn.disabled = captureHistory.length <= 1;
+    fitCaptureCanvasToWrap();
   }
 
   function setCaptureMode(mode) {
@@ -569,8 +584,9 @@
         snap.getContext('2d').drawImage(img, 0, 0);
         captureHistory = [snap];
         setCaptureMode('mask');
-        renderCaptureCanvas();
         openModal('captureModal');
+        renderCaptureCanvas();
+        requestAnimationFrame(fitCaptureCanvasToWrap);
         showToast('붙여넣은 캡처를 편집 창에서 열었습니다. (가리기·자르기·바로 전송)');
       };
       img.src = reader.result;
@@ -611,8 +627,9 @@
 
       captureHistory = [snap];
       setCaptureMode('crop');
-      renderCaptureCanvas();
       openModal('captureModal');
+      renderCaptureCanvas();
+      requestAnimationFrame(fitCaptureCanvasToWrap);
     } catch (err) {
       if (stream) stream.getTracks().forEach(t => t.stop());
       if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
@@ -1710,11 +1727,43 @@
     el.attachFileBtn.addEventListener('click', () => el.generalFileInput.click());
 
     // 캡처 편집 모달 이벤트
-    el.captureFullscreenBtn.addEventListener('click', () => {
-      const isFull = el.captureModalCard.classList.toggle('is-fullscreen');
+    const syncCaptureFullscreenUi = isFull => {
+      el.captureModalCard.classList.toggle('is-fullscreen', isFull);
+      el.captureModal.classList.toggle('is-fullscreen-backdrop', isFull);
       el.captureFullscreenBtn.textContent = isFull ? '🗗' : '⛶';
-      el.captureFullscreenBtn.title = isFull ? '기본 크기로 축소' : '전체화면 전환';
+      el.captureFullscreenBtn.title = isFull ? '기본 크기로 축소' : '진짜 전체화면 전환';
+      requestAnimationFrame(fitCaptureCanvasToWrap);
+    };
+
+    el.captureFullscreenBtn.addEventListener('click', async () => {
+      const willFull = !el.captureModalCard.classList.contains('is-fullscreen');
+      syncCaptureFullscreenUi(willFull);
+      try {
+        if (willFull && el.captureModal.requestFullscreen && !document.fullscreenElement) {
+          await el.captureModal.requestFullscreen();
+        } else if (!willFull && document.fullscreenElement) {
+          await document.exitFullscreen();
+        }
+      } catch {
+        // Fullscreen API가 제한된 환경에서도 CSS 100vw x 100dvh로 동작
+      }
+      setTimeout(fitCaptureCanvasToWrap, 80);
     });
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && el.captureModalCard.classList.contains('is-fullscreen')) {
+        syncCaptureFullscreenUi(false);
+      } else {
+        requestAnimationFrame(fitCaptureCanvasToWrap);
+      }
+    });
+
+    if (window.ResizeObserver && el.captureCanvas?.parentElement) {
+      new ResizeObserver(() => {
+        if (!el.captureModal.hidden) fitCaptureCanvasToWrap();
+      }).observe(el.captureCanvas.parentElement);
+    }
+
     el.captureCropModeBtn.addEventListener('click', () => setCaptureMode('crop'));
     el.captureMaskModeBtn.addEventListener('click', () => setCaptureMode('mask'));
     el.captureUndoBtn.addEventListener('click', () => {
