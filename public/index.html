@@ -170,6 +170,7 @@
             <input type="file" id="imageFileInput" accept="image/*" multiple hidden />
             <input type="file" id="generalFileInput" multiple hidden />
             <button type="button" class="tool-btn" id="attachImageBtn" title="사진 첨부 (여러 장 가능)">🖼️ 사진</button>
+            <button type="button" class="tool-btn" id="captureScreenBtn" title="화면·창 캡처 후 자르기·민감정보 가리기·바로 전송">📸 캡처</button>
             <button type="button" class="tool-btn" id="attachFileBtn" title="문서·일반 파일 묶음 첨부 (최대 10개)">📎 파일</button>
             <button type="button" class="tool-btn" id="quickSnippetBtn" title="빠른 상용구 / 스마트 템플릿">⚡ 상용구</button>
             <button type="button" class="tool-btn" id="openEventModalBtn" title="일정 안내 문구 + 스마트폰 캘린더(.ics) 자동 첨부">📅 일정</button>
@@ -458,6 +459,40 @@
         <button type="submit" class="btn-primary">잠금 해제</button>
       </form>
       <p id="unlockError" class="lock-error" hidden>PIN이 일치하지 않습니다.</p>
+    </div>
+  </div>
+
+  <!-- 모달: 화면 캡처 편집 (자르기 · 민감정보 가리기 · 바로 전송) -->
+  <div class="modal-backdrop" id="captureModal" hidden>
+    <div class="modal-card capture-modal-card" role="dialog" aria-modal="true" aria-labelledby="captureModalTitle">
+      <div class="modal-header">
+        <h3 id="captureModalTitle">📸 화면 캡처 편집</h3>
+        <button type="button" class="icon-btn modal-close" data-close="captureModal" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="capture-toolbar">
+          <div class="capture-modes">
+            <button type="button" class="tool-btn mode-btn active" id="captureCropModeBtn" data-capture-mode="crop">✂️ 영역 자르기</button>
+            <button type="button" class="tool-btn mode-btn" id="captureMaskModeBtn" data-capture-mode="mask">⬛ 민감정보 가리기</button>
+          </div>
+          <div class="capture-modes">
+            <button type="button" class="tool-btn" id="captureUndoBtn" disabled>↩️ 되돌리기</button>
+            <button type="button" class="tool-btn" id="captureResetBtn" disabled>🔄 원본</button>
+          </div>
+        </div>
+        <p class="field-hint" id="captureHint">마우스로 드래그해 필요한 영역만 자르거나, '민감정보 가리기'로 이름·번호를 검정 박스로 덮으세요.</p>
+        <div class="capture-canvas-wrap">
+          <canvas id="captureCanvas"></canvas>
+        </div>
+        <div class="modal-footer" style="flex-wrap:wrap">
+          <span class="field-hint" id="captureDimLabel"></span>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-secondary modal-close" data-close="captureModal">취소</button>
+            <button type="button" class="btn-secondary" id="captureAttachBtn">📎 첨부만 하기</button>
+            <button type="button" class="btn-primary" id="captureSendNowBtn">📤 바로 전송</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 

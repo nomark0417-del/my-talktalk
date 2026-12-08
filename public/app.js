@@ -58,6 +58,9 @@
   let pendingPiiResolver = null;
   let activeSmartSnippet = null;
   let idleTimer = null;
+  let captureMode = 'crop'; // 'crop' | 'mask'
+  let captureHistory = []; // Array<HTMLCanvasElement>
+  let captureDrag = null;
 
   const el = {
     app: document.getElementById('app'),
@@ -119,6 +122,7 @@
     imageFileInput: document.getElementById('imageFileInput'),
     generalFileInput: document.getElementById('generalFileInput'),
     attachImageBtn: document.getElementById('attachImageBtn'),
+    captureScreenBtn: document.getElementById('captureScreenBtn'),
     attachFileBtn: document.getElementById('attachFileBtn'),
     quickSnippetBtn: document.getElementById('quickSnippetBtn'),
     openEventModalBtn: document.getElementById('openEventModalBtn'),
@@ -197,6 +201,16 @@
 
     imageModal: document.getElementById('imageModal'),
     lightboxImage: document.getElementById('lightboxImage'),
+    captureModal: document.getElementById('captureModal'),
+    captureCanvas: document.getElementById('captureCanvas'),
+    captureCropModeBtn: document.getElementById('captureCropModeBtn'),
+    captureMaskModeBtn: document.getElementById('captureMaskModeBtn'),
+    captureUndoBtn: document.getElementById('captureUndoBtn'),
+    captureResetBtn: document.getElementById('captureResetBtn'),
+    captureHint: document.getElementById('captureHint'),
+    captureDimLabel: document.getElementById('captureDimLabel'),
+    captureAttachBtn: document.getElementById('captureAttachBtn'),
+    captureSendNowBtn: document.getElementById('captureSendNowBtn'),
     toastContainer: document.getElementById('toastContainer')
   };
 
@@ -485,6 +499,130 @@
       'END:VEVENT',
       'END:VCALENDAR'
     ].filter(Boolean).join('\r\n');
+  }
+
+  // --- ⑥ 화면 캡처 · 자르기 · 민감정보 가리기 ---
+  function cloneCanvas(src) {
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    c.getContext('2d').drawImage(src, 0, 0);
+    return c;
+  }
+
+  function renderCaptureCanvas(overlayRect = null) {
+    const current = captureHistory[captureHistory.length - 1];
+    if (!current) return;
+    const canvas = el.captureCanvas;
+    canvas.width = current.width;
+    canvas.height = current.height;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(current, 0, 0);
+
+    if (overlayRect) {
+      const { x, y, w, h } = overlayRect;
+      if (captureMode === 'crop') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(current, x, y, w, h, x, y, w, h);
+        ctx.strokeStyle = '#FEE500';
+        ctx.lineWidth = Math.max(2, Math.round(canvas.width / 450));
+        ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.82)';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = '#FF6B6B';
+        ctx.lineWidth = Math.max(2, Math.round(canvas.width / 500));
+        ctx.strokeRect(x, y, w, h);
+        ctx.restore();
+      }
+    }
+
+    el.captureDimLabel.textContent = `${current.width} × ${current.height} px`;
+    el.captureUndoBtn.disabled = captureHistory.length <= 1;
+    el.captureResetBtn.disabled = captureHistory.length <= 1;
+  }
+
+  function setCaptureMode(mode) {
+    captureMode = mode;
+    el.captureCropModeBtn.classList.toggle('active', mode === 'crop');
+    el.captureMaskModeBtn.classList.toggle('active', mode === 'mask');
+    el.captureHint.textContent = mode === 'crop'
+      ? '✂️ 영역 자르기: 마우스로 필요한 부분을 드래그하면 해당 영역만 잘라냅니다.'
+      : '⬛ 민감정보 가리기: 마우스로 드래그한 영역을 검정 박스로 영구 가림 처리합니다.';
+  }
+
+  async function startScreenCapture() {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+      showToast('이 브라우저에서는 화면 캡처를 지원하지 않습니다. (Win+Shift+S 후 Ctrl+V를 이용해 주세요)');
+      return;
+    }
+
+    let stream = null;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { cursor: 'always' },
+        audio: false
+      });
+
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      video.muted = true;
+      await new Promise((resolve, reject) => {
+        video.onloadedmetadata = () => resolve();
+        video.onerror = () => reject(new Error('비디오 로드 실패'));
+      });
+      await video.play();
+      await new Promise(r => setTimeout(r, 150));
+
+      const snap = document.createElement('canvas');
+      snap.width = video.videoWidth || 1280;
+      snap.height = video.videoHeight || 720;
+      snap.getContext('2d').drawImage(video, 0, 0, snap.width, snap.height);
+
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+
+      captureHistory = [snap];
+      setCaptureMode('crop');
+      renderCaptureCanvas();
+      openModal('captureModal');
+    } catch (err) {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+        showToast('화면 캡처가 취소되었습니다.');
+      } else {
+        showToast('화면 캡처에 실패했습니다. 브라우저 권한을 확인해 주세요.');
+      }
+    }
+  }
+
+  function getCanvasCoords(evt) {
+    const rect = el.captureCanvas.getBoundingClientRect();
+    const scaleX = el.captureCanvas.width / rect.width;
+    const scaleY = el.captureCanvas.height / rect.height;
+    return {
+      x: Math.max(0, Math.min(el.captureCanvas.width, (evt.clientX - rect.left) * scaleX)),
+      y: Math.max(0, Math.min(el.captureCanvas.height, (evt.clientY - rect.top) * scaleY))
+    };
+  }
+
+  function exportCaptureToFile() {
+    const current = captureHistory[captureHistory.length - 1];
+    if (!current) return Promise.resolve(null);
+    return new Promise(resolve => {
+      current.toBlob(blob => {
+        if (!blob) return resolve(null);
+        const now = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+        resolve(new File([blob], `캡처_${stamp}.png`, { type: 'image/png' }));
+      }, 'image/png');
+    });
   }
 
   // --- 오프라인 QR 코드 ---
@@ -1542,7 +1680,86 @@
 
     el.sendBtn.addEventListener('click', sendMessage);
     el.attachImageBtn.addEventListener('click', () => el.imageFileInput.click());
+    el.captureScreenBtn.addEventListener('click', startScreenCapture);
     el.attachFileBtn.addEventListener('click', () => el.generalFileInput.click());
+
+    // 캡처 편집 모달 이벤트
+    el.captureCropModeBtn.addEventListener('click', () => setCaptureMode('crop'));
+    el.captureMaskModeBtn.addEventListener('click', () => setCaptureMode('mask'));
+    el.captureUndoBtn.addEventListener('click', () => {
+      if (captureHistory.length > 1) { captureHistory.pop(); renderCaptureCanvas(); }
+    });
+    el.captureResetBtn.addEventListener('click', () => {
+      if (captureHistory.length > 1) { captureHistory = [captureHistory[0]]; renderCaptureCanvas(); }
+    });
+
+    el.captureCanvas.addEventListener('pointerdown', e => {
+      if (!captureHistory.length) return;
+      el.captureCanvas.setPointerCapture(e.pointerId);
+      const pt = getCanvasCoords(e);
+      captureDrag = { startX: pt.x, startY: pt.y, curX: pt.x, curY: pt.y };
+    });
+
+    el.captureCanvas.addEventListener('pointermove', e => {
+      if (!captureDrag) return;
+      const pt = getCanvasCoords(e);
+      captureDrag.curX = pt.x;
+      captureDrag.curY = pt.y;
+      const x = Math.min(captureDrag.startX, captureDrag.curX);
+      const y = Math.min(captureDrag.startY, captureDrag.curY);
+      const w = Math.abs(captureDrag.curX - captureDrag.startX);
+      const h = Math.abs(captureDrag.curY - captureDrag.startY);
+      renderCaptureCanvas({ x, y, w, h });
+    });
+
+    el.captureCanvas.addEventListener('pointerup', () => {
+      if (!captureDrag) return;
+      const x = Math.round(Math.min(captureDrag.startX, captureDrag.curX));
+      const y = Math.round(Math.min(captureDrag.startY, captureDrag.curY));
+      const w = Math.round(Math.abs(captureDrag.curX - captureDrag.startX));
+      const h = Math.round(Math.abs(captureDrag.curY - captureDrag.startY));
+      captureDrag = null;
+
+      if (w < 10 || h < 10) {
+        renderCaptureCanvas();
+        return;
+      }
+
+      const current = captureHistory[captureHistory.length - 1];
+      if (captureMode === 'crop') {
+        const cropped = document.createElement('canvas');
+        cropped.width = w;
+        cropped.height = h;
+        cropped.getContext('2d').drawImage(current, x, y, w, h, 0, 0, w, h);
+        captureHistory.push(cropped);
+        showToast(`영역 자르기 완료 (${w}×${h})`);
+      } else {
+        const masked = cloneCanvas(current);
+        const ctx = masked.getContext('2d');
+        ctx.fillStyle = '#111111';
+        ctx.fillRect(x, y, w, h);
+        captureHistory.push(masked);
+        showToast('선택 영역을 검정 박스로 가렸습니다.');
+      }
+      renderCaptureCanvas();
+    });
+
+    el.captureAttachBtn.addEventListener('click', async () => {
+      const file = await exportCaptureToFile();
+      if (!file) return;
+      closeModal('captureModal');
+      captureHistory = [];
+      addAttachmentFiles([file]);
+    });
+
+    el.captureSendNowBtn.addEventListener('click', async () => {
+      const file = await exportCaptureToFile();
+      if (!file) return;
+      closeModal('captureModal');
+      captureHistory = [];
+      addAttachmentFiles([file]);
+      await sendMessage();
+    });
     el.imageFileInput.addEventListener('change', e => { addAttachmentFiles(e.target.files); e.target.value = ''; });
     el.generalFileInput.addEventListener('change', e => { addAttachmentFiles(e.target.files); e.target.value = ''; });
 
