@@ -56,6 +56,9 @@
       lockPinHash: '',
       autoLockMinutes: 0,
       theme: 'light',
+      skin: 'kakao',
+      fontSize: 'md',
+      bubbleStyle: 'round',
       chatBg: 'sky'
     }
   });
@@ -83,6 +86,7 @@
     app: document.getElementById('app'),
     navBtns: document.querySelectorAll('.nav-btn[data-tab]'),
     openSettingsBtn: document.getElementById('openSettingsBtn'),
+    openDesignBtn: document.getElementById('openDesignBtn'),
     lockScreenBtn: document.getElementById('lockScreenBtn'),
     themeToggleBtn: document.getElementById('themeToggleBtn'),
     themeToggleIcon: document.getElementById('themeToggleIcon'),
@@ -206,7 +210,10 @@
     lockPinInput: document.getElementById('lockPinInput'),
     saveLockPinBtn: document.getElementById('saveLockPinBtn'),
     autoLockSelect: document.getElementById('autoLockSelect'),
-    bgPicker: document.getElementById('bgPicker'),
+    designSettingsSection: document.getElementById('designSettingsSection'),
+    skinPicker: document.getElementById('skinPicker'),
+    fontSizeSelect: document.getElementById('fontSizeSelect'),
+    bubbleStyleSelect: document.getElementById('bubbleStyleSelect'),
     exportJsonBtn: document.getElementById('exportJsonBtn'),
     importJsonBtn: document.getElementById('importJsonBtn'),
     importJsonInput: document.getElementById('importJsonInput'),
@@ -905,11 +912,16 @@
 
   // --- 테마 & 설정 적용 ---
   function applyThemeAndSettings() {
-    const { theme, chatBg, shortcut, longTextMode, defaultTtl, piiGuard, autoLockMinutes, kakaoKey } = state.settings;
-    document.body.dataset.theme = theme;
-    document.body.dataset.chatBg = theme === 'dark' ? 'dark' : chatBg;
+    const { theme, skin, fontSize, bubbleStyle, shortcut, longTextMode, defaultTtl, piiGuard, autoLockMinutes, kakaoKey } = state.settings;
+    const activeSkin = skin || 'kakao';
+    const isDark = activeSkin === 'midnight' || theme === 'dark';
 
-    el.themeToggleIcon.textContent = theme === 'dark' ? '☀️' : '🌙';
+    document.body.dataset.skin = activeSkin;
+    document.body.dataset.theme = isDark ? 'dark' : 'light';
+    document.body.dataset.fontSize = fontSize || 'md';
+    document.body.dataset.bubbleStyle = bubbleStyle || 'round';
+
+    el.themeToggleIcon.textContent = isDark ? '☀️' : '🌙';
     el.shortcutToggleBtn.textContent = shortcut === 'enter' ? '⌨️ Enter 전송' : '⌨️ Ctrl+Enter 전송';
     el.shortcutSelect.value = shortcut;
     el.longTextModeSelect.value = longTextMode;
@@ -918,10 +930,12 @@
     el.shareTtlSelect.value = String(defaultTtl || 3600);
     el.piiGuardCheck.checked = piiGuard !== false;
     el.autoLockSelect.value = String(autoLockMinutes || 0);
+    el.fontSizeSelect.value = fontSize || 'md';
+    el.bubbleStyleSelect.value = bubbleStyle || 'round';
     el.kakaoKeyInput.value = kakaoKey || '';
 
-    el.bgPicker.querySelectorAll('.bg-option').forEach(btn => {
-      btn.classList.toggle('selected', btn.dataset.bg === (theme === 'dark' ? 'dark' : chatBg));
+    el.skinPicker.querySelectorAll('.skin-card').forEach(btn => {
+      btn.classList.toggle('selected', btn.dataset.skin === activeSkin);
     });
     resetIdleTimer();
   }
@@ -1642,10 +1656,24 @@
       openModal('settingsModal');
     });
 
+    el.openDesignBtn.addEventListener('click', () => {
+      applyThemeAndSettings();
+      updateStatusIndicators();
+      openModal('settingsModal');
+      el.designSettingsSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
     el.lockScreenBtn.addEventListener('click', lockScreen);
 
     el.themeToggleBtn.addEventListener('click', async () => {
-      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+      const currentlyDark = state.settings.skin === 'midnight' || state.settings.theme === 'dark';
+      if (currentlyDark) {
+        state.settings.theme = 'light';
+        if (state.settings.skin === 'midnight') state.settings.skin = 'kakao';
+      } else {
+        state.settings.theme = 'dark';
+        state.settings.skin = 'midnight';
+      }
       await saveState();
       applyThemeAndSettings();
     });
@@ -2191,12 +2219,25 @@
     el.defaultTtlSelect.addEventListener('change', async e => { state.settings.defaultTtl = Number(e.target.value); await saveState(); });
     el.piiGuardCheck.addEventListener('change', async e => { state.settings.piiGuard = e.target.checked; await saveState(); });
 
-    el.bgPicker.addEventListener('click', async e => {
-      const btn = e.target.closest('.bg-option');
+    el.skinPicker.addEventListener('click', async e => {
+      const btn = e.target.closest('.skin-card');
       if (!btn) return;
-      const bg = btn.dataset.bg;
-      if (bg === 'dark') { state.settings.theme = 'dark'; state.settings.chatBg = 'dark'; }
-      else { state.settings.theme = 'light'; state.settings.chatBg = bg; }
+      const skin = btn.dataset.skin;
+      state.settings.skin = skin;
+      state.settings.theme = skin === 'midnight' ? 'dark' : 'light';
+      await saveState();
+      applyThemeAndSettings();
+      showToast(`"${btn.textContent.trim()}" 디자인이 적용되었습니다.`);
+    });
+
+    el.fontSizeSelect.addEventListener('change', async e => {
+      state.settings.fontSize = e.target.value;
+      await saveState();
+      applyThemeAndSettings();
+    });
+
+    el.bubbleStyleSelect.addEventListener('change', async e => {
+      state.settings.bubbleStyle = e.target.value;
       await saveState();
       applyThemeAndSettings();
     });
