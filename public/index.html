@@ -35,6 +35,9 @@
         </button>
       </div>
       <div class="nav-bottom">
+        <button type="button" class="nav-btn" id="openDesignBtn" title="디자인 테마 변경 (6종)" aria-label="디자인 테마 변경">
+          <span class="nav-icon" aria-hidden="true">🎨</span>
+        </button>
         <button type="button" class="nav-btn" id="lockScreenBtn" title="화면 잠금 (Ctrl+L)" aria-label="화면 잠금">
           <span class="nav-icon" aria-hidden="true">🔒</span>
         </button>
@@ -340,21 +343,48 @@
           </div>
         </section>
 
-        <section class="settings-section">
-          <h4>채팅방 배경 스타일</h4>
-          <div class="bg-picker" id="bgPicker">
-            <button type="button" class="bg-option" data-bg="sky">
-              <span class="bg-swatch swatch-sky"></span>
-              <span>카카오 하늘색</span>
+        <section class="settings-section" id="designSettingsSection">
+          <h4>🎨 앱 디자인 테마 · 글자 크기 · 말풍선</h4>
+          <div class="skin-grid" id="skinPicker">
+            <button type="button" class="skin-card" data-skin="kakao">
+              <span class="skin-preview" style="background:#BACEE0"><i style="background:#FEE500"></i></span>
+              <span>카카오 클래식</span>
             </button>
-            <button type="button" class="bg-option" data-bg="gray">
-              <span class="bg-swatch swatch-gray"></span>
-              <span>웜 그레이</span>
+            <button type="button" class="skin-card" data-skin="office">
+              <span class="skin-preview" style="background:#F1F5F9"><i style="background:#DBEAFE;border:1px solid #93C5FD"></i></span>
+              <span>오피스 슬레이트</span>
             </button>
-            <button type="button" class="bg-option" data-bg="dark">
-              <span class="bg-swatch swatch-dark"></span>
-              <span>다크 모드</span>
+            <button type="button" class="skin-card" data-skin="mint">
+              <span class="skin-preview" style="background:#EDF6F0"><i style="background:#D3F9D8;border:1px solid #8CE99A"></i></span>
+              <span>포레스트 민트</span>
             </button>
+            <button type="button" class="skin-card" data-skin="lavender">
+              <span class="skin-preview" style="background:#F5F3FF"><i style="background:#EDE9FE;border:1px solid #C4B5FD"></i></span>
+              <span>파스텔 라벤더</span>
+            </button>
+            <button type="button" class="skin-card" data-skin="mono">
+              <span class="skin-preview" style="background:#FAFAFA"><i style="background:#E9ECEF;border:1px solid #CED4DA"></i></span>
+              <span>모노 미니멀</span>
+            </button>
+            <button type="button" class="skin-card" data-skin="midnight">
+              <span class="skin-preview" style="background:#111827"><i style="background:#1E3A5F;border:1px solid #3B82F6"></i></span>
+              <span>미드나잇 다크</span>
+            </button>
+          </div>
+          <div class="setting-row" style="margin-top:6px">
+            <span>글자 크기</span>
+            <select id="fontSizeSelect" class="select-input">
+              <option value="sm">작게 (13px · 정보 많이 보기)</option>
+              <option value="md" selected>보통 (14px · 기본)</option>
+              <option value="lg">크게 (16px · 편안한 가독성)</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <span>말풍선 모양</span>
+            <select id="bubbleStyleSelect" class="select-input">
+              <option value="round" selected>둥근 말풍선 (메신저형)</option>
+              <option value="sharp">각진 카드형 (업무 노트형)</option>
+            </select>
           </div>
         </section>
 
