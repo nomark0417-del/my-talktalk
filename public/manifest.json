@@ -1,0 +1,17 @@
+{
+  "name": "마이톡톡 (My TalkTalk)",
+  "short_name": "마이톡톡",
+  "description": "카카오톡 PC 스타일의 로컬 발신·기록 웹앱",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#BACEE0",
+  "theme_color": "#FEE500",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

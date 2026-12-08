@@ -1,0 +1,16 @@
+{
+  "name": "my-talktalk",
+  "version": "2.0.0",
+  "private": true,
+  "description": "마이톡톡 (My TalkTalk) - 내부망 PC용 카카오톡 발신·임시 파일 공유·기록 웹앱",
+  "scripts": {
+    "dev": "wrangler dev --port 8088",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "qrcode-generator": "^1.4.4"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

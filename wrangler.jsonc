@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-talktalk",
+  "account_id": "00423d3d0067ff80d32dcb897808adf4",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "SHARE_KV",
+      "id": "4c1baece28054fa78129753f224ba85c"
+    }
+  ],
+  // R2 활성화 후 아래 주석을 해제하면 파일 최대 용량이 15MB -> 25MB로 자동 확장됩니다.
+  // "r2_buckets": [
+  //   {
+  //     "binding": "SHARE_R2",
+  //     "bucket_name": "my-talktalk-files"
+  //   }
+  // ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
+}
