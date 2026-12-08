@@ -648,66 +648,6 @@ body[data-chat-bg="dark"] .msg-meta { color: #ADB5BD; }
 }
 .symbol-cell:hover { background: var(--kakao-yellow); color: var(--kakao-brown); }
 
-/* 서식 공지 편집기 모달 */
-.rich-modal-card { width: min(760px, 95vw); max-height: 92dvh; }
-.rich-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 8px;
-  background: var(--input-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-}
-.rich-btn-group { display: inline-flex; gap: 3px; }
-.rich-cmd-btn {
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: var(--list-bg);
-  border: 1px solid var(--border-color);
-  font-size: 12px;
-}
-.rich-cmd-btn:hover { background: var(--kakao-yellow); color: var(--kakao-brown); }
-.rich-swatches { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; }
-.swatch-label { font-size: 11px; color: var(--text-muted); margin-right: 2px; }
-.color-dot {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.18);
-  font-size: 10px;
-  display: inline-grid;
-  place-items: center;
-  color: #555;
-}
-.color-dot:hover { transform: scale(1.12); }
-
-.rich-editor-area {
-  min-height: 220px;
-  max-height: 44dvh;
-  overflow-y: auto;
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  padding: 18px 20px;
-  font-size: 15px;
-  line-height: 1.65;
-  outline: none;
-  color: #191919;
-  background: #FFFFFF;
-}
-.rich-editor-area:empty::before {
-  content: attr(data-placeholder);
-  color: #9AA0A6;
-  pointer-events: none;
-}
-.rich-editor-area.theme-white { background: #FFFFFF; border-top: 6px solid #FEE500; }
-.rich-editor-area.theme-kakao { background: #FFFDE7; border-top: 6px solid #3A1D1D; }
-.rich-editor-area.theme-cream { background: #FAF8F2; border-top: 6px solid #2B8A3E; }
-.rich-editor-area.theme-navy { background: #F8FAFC; border-top: 6px solid #1E3A5F; }
-
 /* 말풍선 원클릭 액션 바 */
 .msg-actions { display: flex; flex-wrap: wrap; gap: 4px; opacity: 0.82; transition: opacity 0.15s ease; }
 .msg-row:hover .msg-actions { opacity: 1; }

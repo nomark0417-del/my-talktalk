@@ -21,12 +21,6 @@
       '[완료] '
     ]
   };
-  const RICH_CARD_THEMES = {
-    white: { bg: '#FFFFFF', accent: '#FEE500', titleColor: '#191919' },
-    kakao: { bg: '#FFFDE7', accent: '#3A1D1D', titleColor: '#3A1D1D' },
-    cream: { bg: '#FAF8F2', accent: '#2B8A3E', titleColor: '#1B4332' },
-    navy: { bg: '#F8FAFC', accent: '#1E3A5F', titleColor: '#1E3A5F' }
-  };
   const KAKAO_TEXT_LIMIT = 200;
   const MAX_BUNDLE_FILES = 10;
 
@@ -144,17 +138,6 @@
     symbolGrid: document.getElementById('symbolGrid'),
     closeSymbolPopoverBtn: document.getElementById('closeSymbolPopoverBtn'),
     symbolPickerBtn: document.getElementById('symbolPickerBtn'),
-
-    richEditorBtn: document.getElementById('richEditorBtn'),
-    richEditorModal: document.getElementById('richEditorModal'),
-    richFontSelect: document.getElementById('richFontSelect'),
-    richSizeSelect: document.getElementById('richSizeSelect'),
-    richCardThemeSelect: document.getElementById('richCardThemeSelect'),
-    richTitleInput: document.getElementById('richTitleInput'),
-    richEditorArea: document.getElementById('richEditorArea'),
-    richToPlainBtn: document.getElementById('richToPlainBtn'),
-    richToImageBtn: document.getElementById('richToImageBtn'),
-    richSendViewerBtn: document.getElementById('richSendViewerBtn'),
 
     messageInput: document.getElementById('messageInput'),
     imageFileInput: document.getElementById('imageFileInput'),
@@ -702,7 +685,7 @@
     });
   }
 
-  // --- ⑦ 특수문자·이모지 삽입 & 서식 공지(뷰어/카드 이미지) ---
+  // --- ⑦ 특수문자·이모지 삽입 ---
   function renderSymbolGrid(cat = 'admin') {
     const items = SYMBOL_CATALOG[cat] || SYMBOL_CATALOG.admin;
     el.symbolGrid.classList.toggle('divider-mode', cat === 'divider');
@@ -723,165 +706,6 @@
     textarea.focus();
     textarea.setSelectionRange(pos, pos);
     updateComposerState();
-  }
-
-  function buildRichWrapperHtml() {
-    const title = el.richTitleInput.value.trim();
-    const font = el.richFontSelect.value;
-    const themeKey = el.richCardThemeSelect.value || 'white';
-    const theme = RICH_CARD_THEMES[themeKey] || RICH_CARD_THEMES.white;
-    const bodyHtml = el.richEditorArea.innerHTML.trim();
-    const titleBlock = title
-      ? `<div style="font-size:18px;font-weight:700;color:${theme.titleColor};margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid ${theme.accent};">${escapeHtml(title)}</div>`
-      : '';
-    return `<div style="font-family:${font};line-height:1.65;color:#191919;">${titleBlock}${bodyHtml}</div>`;
-  }
-
-  async function renderRichCardToPngFile() {
-    const title = el.richTitleInput.value.trim();
-    const plain = el.richEditorArea.innerText.trim();
-    const font = el.richFontSelect.value;
-    const theme = RICH_CARD_THEMES[el.richCardThemeSelect.value] || RICH_CARD_THEMES.white;
-
-    const cardWidth = 720;
-    const contentHeight = Math.max(220, Math.min(1800, el.richEditorArea.scrollHeight + (title ? 120 : 76)));
-    const scale = 2;
-
-    // 1차 시도: XHTML SVG foreignObject로 서식(색상·굵기·형광펜·글자체) 100% 그대로 렌더링
-    try {
-      const container = document.createElement('div');
-      container.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-      container.style.cssText = `width:${cardWidth}px;min-height:${contentHeight}px;background:${theme.bg};border-top:10px solid ${theme.accent};padding:28px 30px;box-sizing:border-box;font-family:${font};font-size:16px;line-height:1.65;color:#191919;word-break:break-word;`;
-      if (title) {
-        const h = document.createElement('div');
-        h.style.cssText = `font-size:21px;font-weight:700;color:${theme.titleColor};margin-bottom:14px;padding-bottom:10px;border-bottom:2px solid ${theme.accent};`;
-        h.textContent = title;
-        container.appendChild(h);
-      }
-      const bodyWrap = document.createElement('div');
-      bodyWrap.innerHTML = el.richEditorArea.innerHTML;
-      container.appendChild(bodyWrap);
-
-      const xhtml = new XMLSerializer().serializeToString(container);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${cardWidth}" height="${contentHeight}"><foreignObject width="100%" height="100%">${xhtml}</foreignObject></svg>`;
-      const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-
-      const img = await new Promise((resolve, reject) => {
-        const i = new Image();
-        i.onload = () => resolve(i);
-        i.onerror = () => reject(new Error('svg render failed'));
-        i.src = svgUrl;
-      });
-
-      const canvas = document.createElement('canvas');
-      canvas.width = cardWidth * scale;
-      canvas.height = contentHeight * scale;
-      const ctx = canvas.getContext('2d');
-      ctx.scale(scale, scale);
-      ctx.fillStyle = theme.bg;
-      ctx.fillRect(0, 0, cardWidth, contentHeight);
-      ctx.drawImage(img, 0, 0);
-
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-      if (blob) {
-        const fname = `${(title || '서식공지').replace(/[\\/:*?"<>|]/g, '_').slice(0, 30)}.png`;
-        return new File([blob], fname, { type: 'image/png' });
-      }
-    } catch {
-      // 폴백: 순수 Canvas 텍스트 카드
-    }
-
-    const lines = plain.split('\n');
-    const h = Math.max(260, 90 + (title ? 48 : 0) + lines.length * 28);
-    const canvas = document.createElement('canvas');
-    canvas.width = cardWidth * scale;
-    canvas.height = h * scale;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(scale, scale);
-    ctx.fillStyle = theme.bg;
-    ctx.fillRect(0, 0, cardWidth, h);
-    ctx.fillStyle = theme.accent;
-    ctx.fillRect(0, 0, cardWidth, 10);
-    let y = 44;
-    if (title) {
-      ctx.fillStyle = theme.titleColor;
-      ctx.font = `700 21px ${font}`;
-      ctx.fillText(title, 28, y);
-      y += 38;
-    }
-    ctx.fillStyle = '#191919';
-    ctx.font = `400 16px ${font}`;
-    for (const line of lines) {
-      ctx.fillText(line, 28, y);
-      y += 28;
-    }
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    const fname = `${(title || '서식공지').replace(/[\\/:*?"<>|]/g, '_').slice(0, 30)}.png`;
-    return new File([blob], fname, { type: 'image/png' });
-  }
-
-  async function sendRichViewerShare() {
-    const plain = el.richEditorArea.innerText.trim();
-    const title = el.richTitleInput.value.trim() || getActiveRoom().name;
-    if (!plain) { showToast('내용을 입력해 주세요.'); return; }
-    if (!backendStatus.ok || !backendStatus.kv) {
-      showToast('서식 뷰어 서버에 연결되어 있지 않습니다. 카드 이미지 첨부를 이용해 주세요.');
-      return;
-    }
-
-    const html = buildRichWrapperHtml();
-    try {
-      const ttlSeconds = Number(el.shareTtlSelect.value || state.settings.defaultTtl || 3600);
-      const res = await fetch('/api/share/text', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title,
-          text: plain,
-          html,
-          ttlSeconds,
-          oneTime: el.shareOneTimeCheck.checked,
-          pin: el.sharePinInput.value.trim()
-        })
-      });
-      const created = await res.json();
-      if (!res.ok) throw new Error(created.error || '서식 뷰어 생성 실패');
-
-      const summary = `${title ? `[${title}] ` : ''}${plain.slice(0, 120)}${plain.length > 120 ? '…' : ''}\n🎨 서식 원문 보기`;
-      const dispatchResult = await dispatchToKakaoOrClipboard(summary, created.url);
-
-      const room = getActiveRoom();
-      room.messages.push({
-        id: uid('msg'),
-        text: `${title ? `[${title}]\n` : ''}${plain}`,
-        image: null,
-        share: {
-          type: 'text',
-          id: created.id,
-          url: created.url,
-          revokeToken: created.revokeToken,
-          revoked: false,
-          expiresAt: created.expiresAt,
-          oneTime: created.oneTime,
-          hasPin: created.hasPin
-        },
-        favorite: false,
-        channel: dispatchResult === 'kakao' ? 'kakao' : 'local',
-        createdAt: new Date().toISOString()
-      });
-      await saveState();
-      closeModal('richEditorModal');
-      el.richTitleInput.value = '';
-      el.richEditorArea.innerHTML = '';
-      renderRoomList();
-      renderChatHeader();
-      renderMessages();
-      showToast(dispatchResult === 'kakao'
-        ? '서식 뷰어 링크 생성 · 카카오톡 공유 창을 열었습니다.'
-        : '서식 뷰어 링크 생성 + 클립보드 복사 완료');
-    } catch (err) {
-      showToast(`전송 오류: ${err.message}`);
-    }
   }
 
   // --- 오프라인 QR 코드 ---
@@ -2085,72 +1909,6 @@
       if (!btn) return;
       insertAtCursor(el.messageInput, btn.dataset.symbol);
     });
-
-    // 서식 공지 편집기 이벤트
-    el.richEditorBtn.addEventListener('click', () => {
-      el.snippetPopover.hidden = true;
-      el.symbolPopover.hidden = true;
-      if (!el.richEditorArea.innerText.trim() && el.messageInput.value.trim()) {
-        el.richEditorArea.innerHTML = escapeHtml(el.messageInput.value).replace(/\n/g, '<br>');
-      }
-      openModal('richEditorModal');
-      el.richEditorArea.focus();
-    });
-
-    el.richFontSelect.addEventListener('change', () => {
-      el.richEditorArea.style.fontFamily = el.richFontSelect.value;
-    });
-
-    el.richSizeSelect.addEventListener('change', () => {
-      el.richEditorArea.focus();
-      document.execCommand('fontSize', false, el.richSizeSelect.value);
-    });
-
-    el.richCardThemeSelect.addEventListener('change', () => {
-      el.richEditorArea.className = `rich-editor-area theme-${el.richCardThemeSelect.value}`;
-    });
-
-    el.richEditorModal.addEventListener('click', e => {
-      const cmdBtn = e.target.closest('[data-cmd]');
-      if (cmdBtn) {
-        el.richEditorArea.focus();
-        document.execCommand(cmdBtn.dataset.cmd, false, null);
-        return;
-      }
-      const foreBtn = e.target.closest('[data-fore-color]');
-      if (foreBtn) {
-        el.richEditorArea.focus();
-        document.execCommand('foreColor', false, foreBtn.dataset.foreColor);
-        return;
-      }
-      const hiliteBtn = e.target.closest('[data-hilite-color]');
-      if (hiliteBtn) {
-        el.richEditorArea.focus();
-        document.execCommand('hiliteColor', false, hiliteBtn.dataset.hiliteColor);
-      }
-    });
-
-    el.richToPlainBtn.addEventListener('click', () => {
-      const title = el.richTitleInput.value.trim();
-      const plain = el.richEditorArea.innerText.trim();
-      if (!plain && !title) { showToast('내용을 입력해 주세요.'); return; }
-      const combined = [title ? `[${title}]` : '', plain].filter(Boolean).join('\n');
-      el.messageInput.value = combined.slice(0, 20000);
-      updateComposerState();
-      closeModal('richEditorModal');
-      showToast('일반 텍스트로 입력창에 반영했습니다.');
-    });
-
-    el.richToImageBtn.addEventListener('click', async () => {
-      if (!el.richEditorArea.innerText.trim()) { showToast('내용을 입력해 주세요.'); return; }
-      const file = await renderRichCardToPngFile();
-      if (!file) { showToast('카드 이미지 생성에 실패했습니다.'); return; }
-      addAttachmentFiles([file]);
-      closeModal('richEditorModal');
-      showToast('서식 공지 카드 이미지(.png)가 첨부되었습니다. 전송을 눌러 주세요.');
-    });
-
-    el.richSendViewerBtn.addEventListener('click', sendRichViewerShare);
 
     el.cleanFormatBtn.addEventListener('click', () => {
       const raw = el.messageInput.value;
