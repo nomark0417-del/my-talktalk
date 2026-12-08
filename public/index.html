@@ -27,6 +27,9 @@
         <button type="button" class="nav-btn" data-tab="snippets" title="자주 쓰는 문구 (상용구)" aria-label="자주 쓰는 문구">
           <span class="nav-icon" aria-hidden="true">⚡</span>
         </button>
+        <button type="button" class="nav-btn" data-tab="drawer" title="톡서랍 (사진 · 파일 · 공유 링크 모아보기)" aria-label="톡서랍">
+          <span class="nav-icon" aria-hidden="true">🗂️</span>
+        </button>
         <button type="button" class="nav-btn" id="openSettingsBtn" title="환경설정" aria-label="환경설정">
           <span class="nav-icon" aria-hidden="true">⚙️</span>
         </button>
@@ -80,6 +83,19 @@
         <p class="pane-helper">클릭하면 현재 입력창에 바로 삽입됩니다.</p>
         <div id="snippetList" class="item-list snippet-list" role="list" aria-label="상용구 목록"></div>
       </section>
+
+      <!-- ① 톡서랍 모아보기 뷰 -->
+      <section id="drawerView" class="pane-view" hidden>
+        <header class="pane-header">
+          <h2 class="pane-title">톡서랍</h2>
+        </header>
+        <div class="drawer-tabs" id="drawerTabs">
+          <button type="button" class="drawer-tab active" data-drawer-tab="links">🔗 활성 링크</button>
+          <button type="button" class="drawer-tab" data-drawer-tab="files">📎 파일</button>
+          <button type="button" class="drawer-tab" data-drawer-tab="photos">🖼️ 사진</button>
+        </div>
+        <div id="drawerList" class="item-list drawer-list"></div>
+      </section>
     </aside>
 
     <!-- 우측 채팅/발신 패널 -->
@@ -108,6 +124,14 @@
         <span class="pinned-badge">⭐ 고정</span>
         <button type="button" class="pinned-text" id="pinnedJumpBtn" title="고정 메시지로 이동"></button>
         <button type="button" class="pinned-action" id="pinnedResendBtn" title="고정 메시지 바로 재전송">🔁 재전송</button>
+      </div>
+
+      <!-- ④ 예약 발송 알림 배너 -->
+      <div class="reminder-bar" id="reminderBar" hidden>
+        <span class="reminder-badge">⏰ 예약 알림</span>
+        <span class="reminder-text" id="reminderBannerText"></span>
+        <button type="button" class="pinned-action" id="reminderSendNowBtn">📤 지금 전송</button>
+        <button type="button" class="icon-btn" id="reminderDismissBtn" title="알림 닫기" aria-label="알림 닫기">✕</button>
       </div>
 
       <!-- 채팅방 내 메시지 검색바 -->
@@ -189,6 +213,7 @@
             <button type="button" class="tool-btn" id="quickSnippetBtn" title="빠른 상용구 / 스마트 템플릿">⚡ 상용구</button>
             <button type="button" class="tool-btn" id="symbolPickerBtn" title="특수문자·원문자·이모지·구분선 삽입">😀 기호</button>
             <button type="button" class="tool-btn" id="openEventModalBtn" title="일정 안내 문구 + 스마트폰 캘린더(.ics) 자동 첨부">📅 일정</button>
+            <button type="button" class="tool-btn" id="openScheduleModalBtn" title="발송 예약 알림 (정시 리마인더)">⏰ 예약</button>
             <button type="button" class="tool-btn" id="cleanFormatBtn" title="복사한 문서·표의 불필요한 공백·줄바꿈 정리">✨ 서식정리</button>
             <button type="button" class="tool-btn" id="composerQrBtn" title="입력한 내용을 즉시 QR 코드로 표시">📱 QR</button>
             <button type="button" class="tool-btn" id="shortcutToggleBtn" title="전송 단축키 전환">⌨️ Enter 전송</button>
@@ -292,6 +317,10 @@
               <option value="copy">앞부분 전송 + 원문 클립보드 복사</option>
             </select>
           </div>
+          <label class="setting-row checkbox-row">
+            <span>카톡 공유 시 링크·파일에 '[바로 열기]' 버튼 카드 적용</span>
+            <input type="checkbox" id="kakaoButtonCardCheck" checked />
+          </label>
           <div class="setting-row">
             <span>임시 공유 기본 만료시간</span>
             <select id="defaultTtlSelect" class="select-input">
@@ -511,6 +540,55 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- 모달: 다른 방으로 전달 -->
+  <div class="modal-backdrop" id="forwardModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="forwardModalTitle">
+      <div class="modal-header">
+        <h3 id="forwardModalTitle">➡️ 다른 채팅방으로 전달</h3>
+        <button type="button" class="icon-btn modal-close" data-close="forwardModal" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="field-hint">선택한 발신 기록을 복사할 채팅방을 선택하세요.</p>
+        <div id="forwardRoomList" class="forward-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 발송 예약 알림 -->
+  <div class="modal-backdrop" id="scheduleModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
+      <div class="modal-header">
+        <h3 id="scheduleModalTitle">⏰ 발송 예약 알림 (리마인더)</h3>
+        <button type="button" class="icon-btn modal-close" data-close="scheduleModal" aria-label="닫기">✕</button>
+      </div>
+      <form id="scheduleForm" class="modal-body">
+        <p class="field-hint">지정한 시각에 상단 알림 배너가 뜨며, [지금 전송] 버튼 1번으로 바로 보낼 수 있습니다.</p>
+        <div class="event-grid" style="grid-template-columns:1.2fr 1fr">
+          <div>
+            <label class="field-label" for="scheduleDateInput">예약 날짜</label>
+            <input type="date" id="scheduleDateInput" class="text-input" required />
+          </div>
+          <div>
+            <label class="field-label" for="scheduleTimeInput">예약 시각</label>
+            <input type="time" id="scheduleTimeInput" class="text-input" required />
+          </div>
+        </div>
+        <label class="field-label" for="scheduleTextInput">보낼 메시지</label>
+        <textarea id="scheduleTextInput" class="text-area" rows="3" maxlength="2000" placeholder="예약 시각에 보낼 내용을 입력하세요." required></textarea>
+        <div class="modal-footer" style="margin-top:4px">
+          <div class="modal-footer-right">
+            <button type="button" class="btn-secondary modal-close" data-close="scheduleModal">닫기</button>
+            <button type="submit" class="btn-primary">⏰ 예약 등록</button>
+          </div>
+        </div>
+        <div class="schedule-list-wrap">
+          <label class="field-label">대기 중인 예약 목록</label>
+          <div id="scheduleList" class="schedule-list"></div>
+        </div>
+      </form>
     </div>
   </div>
 
