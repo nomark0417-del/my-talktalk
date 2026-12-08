@@ -464,10 +464,13 @@
 
   <!-- 모달: 화면 캡처 편집 (자르기 · 민감정보 가리기 · 바로 전송) -->
   <div class="modal-backdrop" id="captureModal" hidden>
-    <div class="modal-card capture-modal-card" role="dialog" aria-modal="true" aria-labelledby="captureModalTitle">
+    <div class="modal-card capture-modal-card" id="captureModalCard" role="dialog" aria-modal="true" aria-labelledby="captureModalTitle">
       <div class="modal-header">
         <h3 id="captureModalTitle">📸 화면 캡처 편집</h3>
-        <button type="button" class="icon-btn modal-close" data-close="captureModal" aria-label="닫기">✕</button>
+        <div class="pane-actions">
+          <button type="button" class="icon-btn" id="captureFullscreenBtn" title="전체화면 전환" aria-label="전체화면 전환">⛶</button>
+          <button type="button" class="icon-btn modal-close" data-close="captureModal" aria-label="닫기">✕</button>
+        </div>
       </div>
       <div class="modal-body">
         <div class="capture-toolbar">

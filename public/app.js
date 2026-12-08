@@ -202,6 +202,8 @@
     imageModal: document.getElementById('imageModal'),
     lightboxImage: document.getElementById('lightboxImage'),
     captureModal: document.getElementById('captureModal'),
+    captureModalCard: document.getElementById('captureModalCard'),
+    captureFullscreenBtn: document.getElementById('captureFullscreenBtn'),
     captureCanvas: document.getElementById('captureCanvas'),
     captureCropModeBtn: document.getElementById('captureCropModeBtn'),
     captureMaskModeBtn: document.getElementById('captureMaskModeBtn'),
@@ -565,7 +567,7 @@
     let stream = null;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { cursor: 'always' },
+        video: { displaySurface: 'monitor', cursor: 'always' },
         audio: false
       });
 
@@ -1684,6 +1686,11 @@
     el.attachFileBtn.addEventListener('click', () => el.generalFileInput.click());
 
     // 캡처 편집 모달 이벤트
+    el.captureFullscreenBtn.addEventListener('click', () => {
+      const isFull = el.captureModalCard.classList.toggle('is-fullscreen');
+      el.captureFullscreenBtn.textContent = isFull ? '🗗' : '⛶';
+      el.captureFullscreenBtn.title = isFull ? '기본 크기로 축소' : '전체화면 전환';
+    });
     el.captureCropModeBtn.addEventListener('click', () => setCaptureMode('crop'));
     el.captureMaskModeBtn.addEventListener('click', () => setCaptureMode('mask'));
     el.captureUndoBtn.addEventListener('click', () => {

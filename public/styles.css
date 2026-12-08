@@ -529,15 +529,39 @@ body[data-chat-bg="dark"] .msg-meta { color: #ADB5BD; }
 .lock-error { color: var(--danger) !important; font-weight: 600; }
 
 /* 화면 캡처 편집 모달 */
-.capture-modal-card { width: min(860px, 96vw); }
-.capture-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.capture-modal-card {
+  width: min(920px, 94vw);
+  height: min(760px, 88dvh);
+  min-width: 420px;
+  min-height: 380px;
+  max-width: 98vw;
+  max-height: 96dvh;
+  resize: both;
+  overflow: hidden;
+}
+.capture-modal-card.is-fullscreen {
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: 100vw;
+  max-height: 100dvh;
+  border-radius: 0;
+  resize: none;
+}
+.capture-modal-card .modal-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.capture-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
 .capture-modes { display: flex; gap: 6px; flex-wrap: wrap; }
 .mode-btn.active { background: var(--kakao-yellow); color: var(--kakao-brown); font-weight: 700; }
 .capture-canvas-wrap {
+  flex: 1;
+  min-height: 180px;
   background: #14171A;
   border-radius: 10px;
   border: 1px solid var(--border-color);
-  max-height: 58dvh;
   overflow: auto;
   display: grid;
   place-items: center;
@@ -545,6 +569,8 @@ body[data-chat-bg="dark"] .msg-meta { color: #ADB5BD; }
 }
 #captureCanvas {
   max-width: 100%;
+  max-height: 100%;
+  width: auto;
   height: auto;
   display: block;
   cursor: crosshair;
