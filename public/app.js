@@ -159,6 +159,8 @@
     eventEndInput: document.getElementById('eventEndInput'),
     eventLocationInput: document.getElementById('eventLocationInput'),
     eventMemoInput: document.getElementById('eventMemoInput'),
+    includeGcalLinkCheck: document.getElementById('includeGcalLinkCheck'),
+    openGoogleCalBtn: document.getElementById('openGoogleCalBtn'),
 
     lockOverlay: document.getElementById('lockOverlay'),
     unlockForm: document.getElementById('unlockForm'),
@@ -442,6 +444,21 @@
     if (mins > 0 && state.settings.lockPinHash && el.lockOverlay.hidden) {
       idleTimer = setTimeout(() => lockScreen(), mins * 60 * 1000);
     }
+  }
+
+  function buildGoogleCalendarUrl({ title, date, start, end, location, memo }) {
+    const d = date.replace(/-/g, '');
+    const s = `${start.replace(':', '')}00`;
+    const e = `${end.replace(':', '')}00`;
+    const params = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: title,
+      dates: `${d}T${s}/${d}T${e}`,
+      ctz: 'Asia/Seoul'
+    });
+    if (location) params.set('location', location);
+    if (memo) params.set('details', memo);
+    return `https://calendar.google.com/calendar/render?${params.toString()}`;
   }
 
   // --- ⑤ 일정 안내 + .ics 생성 ---
@@ -1330,6 +1347,23 @@
       el.eventTitleInput.focus();
     });
 
+    el.openGoogleCalBtn.addEventListener('click', () => {
+      const title = el.eventTitleInput.value.trim();
+      const date = el.eventDateInput.value;
+      const start = el.eventStartInput.value || '14:00';
+      const end = el.eventEndInput.value || '15:00';
+      const location = el.eventLocationInput.value.trim();
+      const memo = el.eventMemoInput.value.trim();
+      if (!title || !date) {
+        showToast('일정 제목과 날짜를 먼저 입력해 주세요.');
+        el.eventTitleInput.focus();
+        return;
+      }
+      const gcalUrl = buildGoogleCalendarUrl({ title, date, start, end, location, memo });
+      window.open(gcalUrl, '_blank', 'noopener,noreferrer');
+      showToast('구글 캘린더 일정 등록 창을 열었습니다.');
+    });
+
     el.eventForm.addEventListener('submit', e => {
       e.preventDefault();
       const title = el.eventTitleInput.value.trim();
@@ -1343,12 +1377,16 @@
       const dObj = new Date(`${date}T00:00:00`);
       const days = ['일', '월', '화', '수', '목', '금', '토'];
       const datePretty = `${date} (${days[dObj.getDay()]})`;
+      const gcalUrl = el.includeGcalLinkCheck.checked
+        ? buildGoogleCalendarUrl({ title, date, start, end, location, memo })
+        : '';
 
       const lines = [
         `📅 [일정 안내] ${title}`,
         `• 일시: ${datePretty} ${start} ~ ${end}`,
         location ? `• 장소: ${location}` : '',
         memo ? `• 안내: ${memo}` : '',
+        gcalUrl ? `• 구글 캘린더 바로 등록: ${gcalUrl}` : '',
         '※ 첨부된 .ics 파일을 열면 스마트폰 캘린더에 바로 등록됩니다.'
       ].filter(Boolean).join('\n');
 
@@ -1360,7 +1398,8 @@
       addAttachmentFiles([icsFile]);
       closeModal('eventModal');
       el.eventForm.reset();
-      showToast('일정 안내 문구와 .ics 캘린더 파일이 첨부되었습니다.');
+      el.includeGcalLinkCheck.checked = true;
+      showToast('일정 안내 문구(구글 캘린더 링크 포함)와 .ics 파일이 첨부되었습니다.');
     });
 
     // ④ 잠금 해제 폼

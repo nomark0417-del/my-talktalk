@@ -431,7 +431,13 @@
         <label class="field-label" for="eventMemoInput">안내/준비물 (선택)</label>
         <textarea id="eventMemoInput" class="text-area" rows="3" maxlength="400" placeholder="예: 회의 자료 사전 지참 부탁드립니다."></textarea>
 
-        <div class="modal-footer">
+        <label class="setting-row checkbox-row" style="margin-top:4px">
+          <span>안내 문구에 구글 캘린더 바로 등록 링크 포함</span>
+          <input type="checkbox" id="includeGcalLinkCheck" checked />
+        </label>
+
+        <div class="modal-footer" style="flex-wrap:wrap">
+          <button type="button" class="btn-secondary" id="openGoogleCalBtn">🗓️ 내 구글 캘린더 열기</button>
           <div class="modal-footer-right">
             <button type="button" class="btn-secondary modal-close" data-close="eventModal">취소</button>
             <button type="submit" class="btn-primary">📅 문구 + .ics 첨부</button>
