@@ -451,6 +451,82 @@ body[data-chat-bg="dark"] .msg-meta { color: #ADB5BD; }
 .share-card-link { color: #1971C2; word-break: break-all; text-decoration: none; font-weight: 600; }
 .share-card-link:hover { text-decoration: underline; }
 .share-card-meta { font-size: 11px; color: #5C6370; }
+.share-card-revoked { color: var(--danger); font-weight: 700; font-size: 12px; }
+.share-card-files { margin: 2px 0; padding-left: 16px; font-size: 11px; color: #343A40; }
+.share-revoke-btn {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(224, 49, 49, 0.12);
+  color: var(--danger);
+}
+.share-revoke-btn:hover { background: rgba(224, 49, 49, 0.24); }
+
+/* 다중 파일 첨부 칩 */
+.attachment-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--input-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 5px 8px;
+  font-size: 12px;
+  max-width: 240px;
+}
+.attach-chip img { width: 26px; height: 26px; border-radius: 5px; object-fit: cover; flex-shrink: 0; }
+.attach-chip-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.attach-chip-size { color: var(--text-muted); font-size: 11px; flex-shrink: 0; }
+.attach-chip-remove { font-size: 12px; color: var(--text-muted); padding: 2px 4px; border-radius: 4px; }
+.attach-chip-remove:hover { background: rgba(224, 49, 49, 0.15); color: var(--danger); }
+
+/* 스마트 상용구 / 일정 모달 */
+.smart-fields { display: flex; flex-direction: column; gap: 8px; }
+.smart-preview {
+  background: var(--input-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.event-grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
+
+/* 화면 잠금 오버레이 */
+.lock-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 23, 26, 0.96);
+  backdrop-filter: blur(14px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  z-index: 200;
+}
+.lock-card {
+  width: min(360px, 100%);
+  background: var(--list-bg);
+  border-radius: 18px;
+  padding: 28px 24px;
+  text-align: center;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lock-icon { font-size: 36px; }
+.lock-card h2 { font-size: 18px; }
+.lock-card p { font-size: 13px; color: var(--text-secondary); line-height: 1.45; }
+.lock-form { display: flex; gap: 8px; margin-top: 4px; }
+.lock-form .btn-primary { flex-shrink: 0; }
+.lock-error { color: var(--danger) !important; font-weight: 600; }
 
 /* 말풍선 원클릭 액션 바 */
 .msg-actions { display: flex; flex-wrap: wrap; gap: 4px; opacity: 0.82; transition: opacity 0.15s ease; }

@@ -32,6 +32,9 @@
         </button>
       </div>
       <div class="nav-bottom">
+        <button type="button" class="nav-btn" id="lockScreenBtn" title="화면 잠금 (Ctrl+L)" aria-label="화면 잠금">
+          <span class="nav-icon" aria-hidden="true">🔒</span>
+        </button>
         <button type="button" class="nav-btn" id="themeToggleBtn" title="테마 전환 (라이트 / 다크)" aria-label="테마 전환">
           <span class="nav-icon" id="themeToggleIcon" aria-hidden="true">🌙</span>
         </button>
@@ -122,17 +125,9 @@
         <div id="messageList" class="message-list"></div>
       </div>
 
-      <!-- 첨부 파일/사진 미리보기 + 공유 보안 옵션 바 -->
+      <!-- 첨부 파일/사진 미리보기(다중 지원) + 공유 보안 옵션 바 -->
       <div class="attachment-bar" id="attachmentBar" hidden>
-        <div class="attachment-preview">
-          <img id="attachmentThumb" alt="첨부 이미지 미리보기" hidden />
-          <div id="attachmentFileIcon" class="attachment-file-icon" hidden aria-hidden="true">📎</div>
-          <div class="attachment-info">
-            <span id="attachmentName" class="attachment-name"></span>
-            <span id="attachmentSize" class="attachment-size"></span>
-          </div>
-          <button type="button" class="icon-btn" id="removeAttachmentBtn" title="첨부 취소" aria-label="첨부 취소">✕</button>
-        </div>
+        <div class="attachment-chips" id="attachmentChips"></div>
         <div class="share-options-inline" id="shareOptionsBar">
           <label class="inline-opt">
             <span>만료</span>
@@ -172,11 +167,12 @@
 
         <div class="composer-toolbar">
           <div class="toolbar-left">
-            <input type="file" id="imageFileInput" accept="image/*" hidden />
-            <input type="file" id="generalFileInput" hidden />
-            <button type="button" class="tool-btn" id="attachImageBtn" title="사진 첨부">🖼️ 사진</button>
-            <button type="button" class="tool-btn" id="attachFileBtn" title="문서·일반 파일 첨부 (최대 25MB)">📎 파일</button>
-            <button type="button" class="tool-btn" id="quickSnippetBtn" title="빠른 상용구 삽입">⚡ 상용구</button>
+            <input type="file" id="imageFileInput" accept="image/*" multiple hidden />
+            <input type="file" id="generalFileInput" multiple hidden />
+            <button type="button" class="tool-btn" id="attachImageBtn" title="사진 첨부 (여러 장 가능)">🖼️ 사진</button>
+            <button type="button" class="tool-btn" id="attachFileBtn" title="문서·일반 파일 묶음 첨부 (최대 10개)">📎 파일</button>
+            <button type="button" class="tool-btn" id="quickSnippetBtn" title="빠른 상용구 / 스마트 템플릿">⚡ 상용구</button>
+            <button type="button" class="tool-btn" id="openEventModalBtn" title="일정 안내 문구 + 스마트폰 캘린더(.ics) 자동 첨부">📅 일정</button>
             <button type="button" class="tool-btn" id="cleanFormatBtn" title="복사한 문서·표의 불필요한 공백·줄바꿈 정리">✨ 서식정리</button>
             <button type="button" class="tool-btn" id="composerQrBtn" title="입력한 내용을 즉시 QR 코드로 표시">📱 QR</button>
             <button type="button" class="tool-btn" id="shortcutToggleBtn" title="전송 단축키 전환">⌨️ Enter 전송</button>
@@ -295,6 +291,23 @@
         </section>
 
         <section class="settings-section">
+          <h4>사무실 PC 화면 잠금 (Ctrl+L)</h4>
+          <div class="inline-field">
+            <input type="password" id="lockPinInput" class="text-input" maxlength="12" placeholder="잠금 해제용 PIN 입력 (비우면 잠금 해제)" autocomplete="off" />
+            <button type="button" class="btn-primary" id="saveLockPinBtn">저장</button>
+          </div>
+          <div class="setting-row">
+            <span>미사용 시 자동 잠금</span>
+            <select id="autoLockSelect" class="select-input">
+              <option value="0">사용 안 함</option>
+              <option value="5">5분 후 자동 잠금</option>
+              <option value="15">15분 후 자동 잠금</option>
+              <option value="30">30분 후 자동 잠금</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="settings-section">
           <h4>채팅방 배경 스타일</h4>
           <div class="bg-picker" id="bgPicker">
             <button type="button" class="bg-option" data-bg="sky">
@@ -362,6 +375,83 @@
           <button type="button" class="btn-danger" id="piiRawSendBtn">그대로 전송</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- 모달: 스마트 상용구 빈칸 채우기 -->
+  <div class="modal-backdrop" id="smartSnippetModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="smartSnippetTitle">
+      <div class="modal-header">
+        <h3 id="smartSnippetTitle">⚡ 스마트 상용구 채우기</h3>
+        <button type="button" class="icon-btn modal-close" data-close="smartSnippetModal" aria-label="닫기">✕</button>
+      </div>
+      <form id="smartSnippetForm" class="modal-body">
+        <div id="smartSnippetFields" class="smart-fields"></div>
+        <label class="field-label">미리보기</label>
+        <div id="smartSnippetPreview" class="smart-preview"></div>
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button type="button" class="btn-secondary modal-close" data-close="smartSnippetModal">취소</button>
+            <button type="submit" class="btn-primary">입력창에 삽입</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 모달: 일정 안내 + .ics 캘린더 첨부 -->
+  <div class="modal-backdrop" id="eventModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="eventModalTitle">
+      <div class="modal-header">
+        <h3 id="eventModalTitle">📅 일정 안내 + 캘린더(.ics) 생성</h3>
+        <button type="button" class="icon-btn modal-close" data-close="eventModal" aria-label="닫기">✕</button>
+      </div>
+      <form id="eventForm" class="modal-body">
+        <label class="field-label" for="eventTitleInput">일정 제목</label>
+        <input type="text" id="eventTitleInput" class="text-input" maxlength="60" placeholder="예: 2026년 하반기 업무 협의회" required />
+
+        <div class="event-grid">
+          <div>
+            <label class="field-label" for="eventDateInput">날짜</label>
+            <input type="date" id="eventDateInput" class="text-input" required />
+          </div>
+          <div>
+            <label class="field-label" for="eventStartInput">시작 시각</label>
+            <input type="time" id="eventStartInput" class="text-input" value="14:00" required />
+          </div>
+          <div>
+            <label class="field-label" for="eventEndInput">종료 시각</label>
+            <input type="time" id="eventEndInput" class="text-input" value="15:00" required />
+          </div>
+        </div>
+
+        <label class="field-label" for="eventLocationInput">장소</label>
+        <input type="text" id="eventLocationInput" class="text-input" maxlength="80" placeholder="예: 본관 3층 소회의실" />
+
+        <label class="field-label" for="eventMemoInput">안내/준비물 (선택)</label>
+        <textarea id="eventMemoInput" class="text-area" rows="3" maxlength="400" placeholder="예: 회의 자료 사전 지참 부탁드립니다."></textarea>
+
+        <div class="modal-footer">
+          <div class="modal-footer-right">
+            <button type="button" class="btn-secondary modal-close" data-close="eventModal">취소</button>
+            <button type="submit" class="btn-primary">📅 문구 + .ics 첨부</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 화면 잠금 오버레이 (Ctrl+L) -->
+  <div class="lock-overlay" id="lockOverlay" hidden>
+    <div class="lock-card">
+      <div class="lock-icon">🔒</div>
+      <h2>마이톡톡 화면 잠금</h2>
+      <p>자리 비움 보호 모드입니다. 설정한 PIN을 입력해 잠금을 해제하세요.</p>
+      <form id="unlockForm" class="lock-form">
+        <input type="password" id="unlockPinInput" class="text-input" placeholder="PIN 입력" autocomplete="off" />
+        <button type="submit" class="btn-primary">잠금 해제</button>
+      </form>
+      <p id="unlockError" class="lock-error" hidden>PIN이 일치하지 않습니다.</p>
     </div>
   </div>
 

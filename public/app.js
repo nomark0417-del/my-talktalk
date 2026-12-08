@@ -7,7 +7,7 @@
   const IDB_KEY = 'state_v2';
   const ROOM_EMOJIS = ['💬', '📌', '💼', '🏠', '👤', '👥', '📢', '📝'];
   const KAKAO_TEXT_LIMIT = 200;
-  const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+  const MAX_BUNDLE_FILES = 10;
 
   const DEFAULT_STATE = () => ({
     rooms: [
@@ -18,15 +18,27 @@
     snippets: [
       { id: 'snip-1', title: '확인 요청', body: '안녕하세요. 전달드린 내용 확인 후 회신 부탁드립니다. 감사합니다.' },
       { id: 'snip-2', title: '잠시 후 연락', body: '현재 회의(업무) 중이라 확인이 어렵습니다. 마치는 대로 바로 연락드리겠습니다.' },
-      { id: 'snip-3', title: '자료 공유 안내', body: '요청하신 자료 정리하여 전달드립니다. 추가 수정 사항 있으시면 말씀해 주세요.' }
+      { id: 'snip-3', title: '자료 공유 안내', body: '요청하신 자료 정리하여 전달드립니다. 추가 수정 사항 있으시면 말씀해 주세요.' },
+      {
+        id: 'snip-smart-1',
+        title: '⚡ 회의·행사 안내 (스마트)',
+        body: '[안내] {일시} / {장소}에서 \'{행사명}\'이(가) 진행됩니다.\n• 대상: {대상}\n• 비고: {비고}'
+      },
+      {
+        id: 'snip-smart-2',
+        title: '⚡ 자료 제출 요청 (스마트)',
+        body: '안녕하세요. [{기한}]까지 \'{자료명}\' 제출 부탁드립니다.\n• 제출처: {제출처}\n• 문의: {담당자}'
+      }
     ],
     activeRoomId: 'room-default',
     settings: {
       kakaoKey: '',
-      shortcut: 'enter', // 'enter' | 'ctrlEnter'
-      longTextMode: 'viewer', // 'viewer' | 'split' | 'copy'
+      shortcut: 'enter',
+      longTextMode: 'viewer',
       defaultTtl: 3600,
       piiGuard: true,
+      lockPinHash: '',
+      autoLockMinutes: 0,
       theme: 'light',
       chatBg: 'sky'
     }
@@ -37,18 +49,21 @@
   let roomSearchQuery = '';
   let msgSearchQuery = '';
   let showFavoritesOnly = false;
-  let pendingAttachment = null; // { kind: 'image'|'file', file: File, previewUrl?: string, name, sizeBytes, sizeLabel }
+  let pendingAttachments = []; // [{ id, kind: 'image'|'file', file, previewUrl, name, sizeBytes, sizeLabel }]
   let selectedRoomEmoji = '💬';
   let sdkConnected = false;
-  let backendStatus = { ok: false, kv: false, r2: false, fileReady: false, maxFileSizeMb: 15 };
+  let backendStatus = { ok: false, kv: false, r2: false, fileReady: false, maxFileSizeMb: 15, maxBundleFiles: MAX_BUNDLE_FILES };
   let isSending = false;
   let currentQrContent = '';
   let pendingPiiResolver = null;
+  let activeSmartSnippet = null;
+  let idleTimer = null;
 
   const el = {
     app: document.getElementById('app'),
     navBtns: document.querySelectorAll('.nav-btn[data-tab]'),
     openSettingsBtn: document.getElementById('openSettingsBtn'),
+    lockScreenBtn: document.getElementById('lockScreenBtn'),
     themeToggleBtn: document.getElementById('themeToggleBtn'),
     themeToggleIcon: document.getElementById('themeToggleIcon'),
     sdkStatusBtn: document.getElementById('sdkStatusBtn'),
@@ -91,11 +106,7 @@
     messageList: document.getElementById('messageList'),
 
     attachmentBar: document.getElementById('attachmentBar'),
-    attachmentThumb: document.getElementById('attachmentThumb'),
-    attachmentFileIcon: document.getElementById('attachmentFileIcon'),
-    attachmentName: document.getElementById('attachmentName'),
-    attachmentSize: document.getElementById('attachmentSize'),
-    removeAttachmentBtn: document.getElementById('removeAttachmentBtn'),
+    attachmentChips: document.getElementById('attachmentChips'),
     shareTtlSelect: document.getElementById('shareTtlSelect'),
     shareOneTimeCheck: document.getElementById('shareOneTimeCheck'),
     sharePinInput: document.getElementById('sharePinInput'),
@@ -110,6 +121,7 @@
     attachImageBtn: document.getElementById('attachImageBtn'),
     attachFileBtn: document.getElementById('attachFileBtn'),
     quickSnippetBtn: document.getElementById('quickSnippetBtn'),
+    openEventModalBtn: document.getElementById('openEventModalBtn'),
     cleanFormatBtn: document.getElementById('cleanFormatBtn'),
     composerQrBtn: document.getElementById('composerQrBtn'),
     shortcutToggleBtn: document.getElementById('shortcutToggleBtn'),
@@ -133,6 +145,26 @@
     snippetBodyInput: document.getElementById('snippetBodyInput'),
     deleteSnippetBtn: document.getElementById('deleteSnippetBtn'),
 
+    smartSnippetModal: document.getElementById('smartSnippetModal'),
+    smartSnippetTitle: document.getElementById('smartSnippetTitle'),
+    smartSnippetForm: document.getElementById('smartSnippetForm'),
+    smartSnippetFields: document.getElementById('smartSnippetFields'),
+    smartSnippetPreview: document.getElementById('smartSnippetPreview'),
+
+    eventModal: document.getElementById('eventModal'),
+    eventForm: document.getElementById('eventForm'),
+    eventTitleInput: document.getElementById('eventTitleInput'),
+    eventDateInput: document.getElementById('eventDateInput'),
+    eventStartInput: document.getElementById('eventStartInput'),
+    eventEndInput: document.getElementById('eventEndInput'),
+    eventLocationInput: document.getElementById('eventLocationInput'),
+    eventMemoInput: document.getElementById('eventMemoInput'),
+
+    lockOverlay: document.getElementById('lockOverlay'),
+    unlockForm: document.getElementById('unlockForm'),
+    unlockPinInput: document.getElementById('unlockPinInput'),
+    unlockError: document.getElementById('unlockError'),
+
     settingsModal: document.getElementById('settingsModal'),
     kakaoKeyInput: document.getElementById('kakaoKeyInput'),
     saveKakaoKeyBtn: document.getElementById('saveKakaoKeyBtn'),
@@ -141,6 +173,9 @@
     longTextModeSelect: document.getElementById('longTextModeSelect'),
     defaultTtlSelect: document.getElementById('defaultTtlSelect'),
     piiGuardCheck: document.getElementById('piiGuardCheck'),
+    lockPinInput: document.getElementById('lockPinInput'),
+    saveLockPinBtn: document.getElementById('saveLockPinBtn'),
+    autoLockSelect: document.getElementById('autoLockSelect'),
     bgPicker: document.getElementById('bgPicker'),
     exportJsonBtn: document.getElementById('exportJsonBtn'),
     importJsonBtn: document.getElementById('importJsonBtn'),
@@ -163,15 +198,14 @@
     toastContainer: document.getElementById('toastContainer')
   };
 
-  // --- IndexedDB 대용량 저장소 (+ localStorage 자동 마이그레이션) ---
+  // --- IndexedDB ---
   function openDb() {
     return new Promise((resolve, reject) => {
       if (!window.indexedDB) return reject(new Error('IndexedDB unsupported'));
       const req = indexedDB.open(IDB_NAME, 1);
       req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(IDB_STORE)) {
-          db.createObjectStore(IDB_STORE);
+        if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+          req.result.createObjectStore(IDB_STORE);
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -182,8 +216,7 @@
   async function idbGet(key) {
     const db = await openDb();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, 'readonly');
-      const req = tx.objectStore(IDB_STORE).get(key);
+      const req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(key);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
@@ -192,8 +225,7 @@
   async function idbSet(key, value) {
     const db = await openDb();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      const req = tx.objectStore(IDB_STORE).put(value, key);
+      const req = db.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).put(value, key);
       req.onsuccess = () => resolve();
       req.onerror = () => reject(req.error);
     });
@@ -202,8 +234,7 @@
   async function idbDelete(key) {
     const db = await openDb();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      const req = tx.objectStore(IDB_STORE).delete(key);
+      const req = db.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).delete(key);
       req.onsuccess = () => resolve();
       req.onerror = () => reject(req.error);
     });
@@ -212,11 +243,19 @@
   function mergeWithDefaults(parsed) {
     const base = DEFAULT_STATE();
     if (!parsed || typeof parsed !== 'object') return base;
+    const settings = { ...base.settings, ...(parsed.settings || {}) };
+    let snippets = Array.isArray(parsed.snippets) ? [...parsed.snippets] : base.snippets;
+    if (!settings.smartSnippetsSeeded) {
+      for (const smart of base.snippets.filter(s => s.id.startsWith('snip-smart-'))) {
+        if (!snippets.some(s => s.id === smart.id)) snippets.push(smart);
+      }
+      settings.smartSnippetsSeeded = true;
+    }
     return {
       rooms: Array.isArray(parsed.rooms) && parsed.rooms.length ? parsed.rooms : base.rooms,
-      snippets: Array.isArray(parsed.snippets) ? parsed.snippets : base.snippets,
+      snippets,
       activeRoomId: parsed.activeRoomId || base.rooms[0].id,
-      settings: { ...base.settings, ...(parsed.settings || {}) }
+      settings
     };
   }
 
@@ -224,8 +263,6 @@
     try {
       const saved = await idbGet(IDB_KEY);
       if (saved) return mergeWithDefaults(saved);
-
-      // 기존 v1 localStorage 데이터 자동 마이그레이션
       const legacy = localStorage.getItem(LEGACY_LS_KEY);
       if (legacy) {
         const migrated = mergeWithDefaults(JSON.parse(legacy));
@@ -234,12 +271,7 @@
       }
       return DEFAULT_STATE();
     } catch {
-      try {
-        const raw = localStorage.getItem(LEGACY_LS_KEY);
-        return raw ? mergeWithDefaults(JSON.parse(raw)) : DEFAULT_STATE();
-      } catch {
-        return DEFAULT_STATE();
-      }
+      return DEFAULT_STATE();
     }
   }
 
@@ -248,13 +280,8 @@
       await idbSet(IDB_KEY, state);
       return true;
     } catch {
-      try {
-        localStorage.setItem(LEGACY_LS_KEY, JSON.stringify(state));
-        return true;
-      } catch {
-        showToast('브라우저 저장 공간이 부족합니다. 오래된 기록을 정리해 주세요.');
-        return false;
-      }
+      try { localStorage.setItem(LEGACY_LS_KEY, JSON.stringify(state)); return true; }
+      catch { showToast('브라우저 저장 공간이 부족합니다.'); return false; }
     }
   }
 
@@ -265,6 +292,14 @@
   // --- 유틸리티 ---
   function uid(prefix) {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  }
+
+  async function sha256Hex(str) {
+    if (window.crypto?.subtle) {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    return btoa(unescape(encodeURIComponent(str)));
   }
 
   function escapeHtml(str) {
@@ -303,10 +338,8 @@
   }
 
   async function copyToClipboard(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch {
       const ta = document.createElement('textarea');
       ta.value = text;
       ta.style.position = 'fixed';
@@ -344,27 +377,15 @@
   }
 
   const PII_RULES = [
-    {
-      label: '주민등록번호',
-      regex: /\b(\d{6})[- ]?([1-4]\d{6})\b/g,
-      mask: (_, a, b) => `${a}-${b[0]}******`
-    },
-    {
-      label: '휴대전화번호',
-      regex: /\b(01[016789])[- ]?(\d{3,4})[- ]?(\d{4})\b/g,
-      mask: (_, a, _b, c) => `${a}-****-${c}`
-    },
-    {
-      label: '카드번호 형태',
-      regex: /\b(\d{4})[- ](\d{4})[- ](\d{4})[- ](\d{4})\b/g,
-      mask: (_, a, _b, _c, d) => `${a}-****-****-${d}`
-    },
+    { label: '주민등록번호', regex: /\b(\d{6})[- ]?([1-4]\d{6})\b/g, mask: (_, a, b) => `${a}-${b[0]}******` },
+    { label: '휴대전화번호', regex: /\b(01[016789])[- ]?(\d{3,4})[- ]?(\d{4})\b/g, mask: (_, a, _b, c) => `${a}-****-${c}` },
+    { label: '카드번호 형태', regex: /\b(\d{4})[- ](\d{4})[- ](\d{4})[- ](\d{4})\b/g, mask: (_, a, _b, _c, d) => `${a}-****-****-${d}` },
     {
       label: '계좌번호 형태(연속 11~14자리)',
       regex: /\b(\d{3,4})[- ]?(\d{2,6})[- ]?(\d{4,6})\b/g,
       mask: (m, a, b, c) => {
         const digits = `${a}${b}${c}`;
-        if (digits.length < 11 || digits.length > 14) return m;
+        if (/^01[016789]\d{7,8}$/.test(digits) || digits.length < 11 || digits.length > 14) return m;
         return `${a}-${'*'.repeat(b.length)}-${c.slice(0, 2)}**`;
       }
     }
@@ -382,18 +403,14 @@
         }
         return true;
       });
-      if (matches.length) {
-        found.push(`${rule.label} (${matches.length}건)`);
-      }
+      if (matches.length) found.push(`${rule.label} (${matches.length}건)`);
     }
     return found;
   }
 
   function maskPii(text) {
     let out = text;
-    for (const rule of PII_RULES) {
-      out = out.replace(rule.regex, rule.mask);
-    }
+    for (const rule of PII_RULES) out = out.replace(rule.regex, rule.mask);
     return out;
   }
 
@@ -405,20 +422,60 @@
     });
   }
 
-  // --- 오프라인 QR 코드 모달 ---
-  function openQrModal(content) {
-    if (!content) {
-      showToast('QR 코드로 변환할 내용이 없습니다.');
+  // --- ④ 화면 잠금 (Ctrl+L & 자동 잠금) ---
+  function lockScreen() {
+    if (!state.settings.lockPinHash) {
+      openModal('settingsModal');
+      el.lockPinInput.focus();
+      showToast('먼저 환경설정에서 잠금 해제용 PIN을 설정해 주세요.');
       return;
     }
-    if (typeof window.qrcode !== 'function') {
-      showToast('QR 생성 모듈을 불러오지 못했습니다.');
-      return;
-    }
+    el.unlockPinInput.value = '';
+    el.unlockError.hidden = true;
+    el.lockOverlay.hidden = false;
+    el.unlockPinInput.focus();
+  }
 
+  function resetIdleTimer() {
+    if (idleTimer) clearTimeout(idleTimer);
+    const mins = Number(state.settings.autoLockMinutes || 0);
+    if (mins > 0 && state.settings.lockPinHash && el.lockOverlay.hidden) {
+      idleTimer = setTimeout(() => lockScreen(), mins * 60 * 1000);
+    }
+  }
+
+  // --- ⑤ 일정 안내 + .ics 생성 ---
+  function buildIcsContent({ title, date, start, end, location, memo }) {
+    const d = date.replace(/-/g, '');
+    const s = `${start.replace(':', '')}00`;
+    const e = `${end.replace(':', '')}00`;
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const esc = v => String(v || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+
+    return [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//MyTalkTalk//KO',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      `UID:${uid('evt')}@my-talktalk`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;TZID=Asia/Seoul:${d}T${s}`,
+      `DTEND;TZID=Asia/Seoul:${d}T${e}`,
+      `SUMMARY:${esc(title)}`,
+      location ? `LOCATION:${esc(location)}` : '',
+      memo ? `DESCRIPTION:${esc(memo)}` : '',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].filter(Boolean).join('\r\n');
+  }
+
+  // --- 오프라인 QR 코드 ---
+  function openQrModal(content) {
+    if (!content) { showToast('QR 코드로 변환할 내용이 없습니다.'); return; }
+    if (typeof window.qrcode !== 'function') { showToast('QR 생성 모듈을 불러오지 못했습니다.'); return; }
     const trimmed = content.length > 900 ? content.slice(0, 900) : content;
     currentQrContent = trimmed;
-
     try {
       const qr = window.qrcode(0, 'M');
       qr.addData(unescape(encodeURIComponent(trimmed)));
@@ -427,11 +484,11 @@
       el.qrPreviewText.textContent = trimmed;
       openModal('qrModal');
     } catch {
-      showToast('내용이 너무 길어 QR 코드로 변환할 수 없습니다. 원문 뷰어 링크를 생성해 QR로 띄워보세요.');
+      showToast('내용이 너무 길어 QR 변환이 불가합니다. 원문 뷰어 링크를 QR로 띄워보세요.');
     }
   }
 
-  // --- 백엔드 헬스 체크 & 카카오 SDK ---
+  // --- 백엔드 & 카카오 SDK ---
   async function checkBackendHealth() {
     try {
       const res = await fetch('/api/health', { cache: 'no-store' });
@@ -442,10 +499,11 @@
         kv: Boolean(data.storage?.kv),
         r2: Boolean(data.storage?.r2),
         fileReady: Boolean(data.storage?.fileReady ?? (data.storage?.r2 || data.storage?.kv)),
-        maxFileSizeMb: data.maxFileSizeMb || 15
+        maxFileSizeMb: data.maxFileSizeMb || 15,
+        maxBundleFiles: data.maxBundleFiles || MAX_BUNDLE_FILES
       };
     } catch {
-      backendStatus = { ok: false, kv: false, r2: false, fileReady: false, maxFileSizeMb: 15 };
+      backendStatus = { ok: false, kv: false, r2: false, fileReady: false, maxFileSizeMb: 15, maxBundleFiles: MAX_BUNDLE_FILES };
     }
     updateStatusIndicators();
   }
@@ -453,7 +511,6 @@
   function initKakaoSdk(silent = false) {
     const key = (state.settings.kakaoKey || '').trim();
     sdkConnected = false;
-
     if (key && window.Kakao) {
       try {
         if (window.Kakao.isInitialized()) window.Kakao.cleanup();
@@ -461,38 +518,39 @@
         sdkConnected = window.Kakao.isInitialized();
       } catch {
         sdkConnected = false;
-        if (!silent) showToast('카카오 앱 키 초기화에 실패했습니다. 키를 확인해 주세요.');
+        if (!silent) showToast('카카오 앱 키 초기화에 실패했습니다.');
       }
     }
     updateStatusIndicators();
   }
 
   function updateStatusIndicators() {
-    const anyReady = sdkConnected || (backendStatus.ok && backendStatus.kv);
-    el.sdkStatusDot.classList.toggle('connected', anyReady);
-
-    const parts = [];
-    parts.push(sdkConnected ? '카톡 SDK 연동됨' : '카톡 키 미설정');
-    parts.push(backendStatus.ok && backendStatus.fileReady ? '파일·뷰어 서버 정상' : '로컬 전용 모드');
+    el.sdkStatusDot.classList.toggle('connected', sdkConnected || (backendStatus.ok && backendStatus.kv));
+    const parts = [
+      sdkConnected ? '카톡 SDK 연동됨' : '카톡 키 미설정',
+      backendStatus.ok && backendStatus.fileReady ? '파일·뷰어 서버 정상' : '로컬 전용 모드'
+    ];
     el.paneSdkBadge.textContent = parts.join(' · ');
 
     if (el.serverStatusHint) {
       el.serverStatusHint.innerHTML = backendStatus.ok
-        ? `✅ <strong>임시 파일·원문 뷰어 서버 연결됨</strong> (${backendStatus.r2 ? 'R2+KV' : 'KV 스토리지'} / 최대 ${backendStatus.maxFileSizeMb}MB)<br/>카카오 앱 키를 입력하면 전송 시 카카오톡 공유 창이 바로 열립니다.`
-        : `ℹ️ 현재 정적 로컬 모드로 실행 중입니다. 임시 파일·원문 뷰어 링크를 쓰려면 Cloudflare Workers(<code>npm run dev</code> / <code>deploy</code>)로 실행해 주세요.`;
+        ? `✅ <strong>임시 파일·원문 뷰어 서버 연결됨</strong> (${backendStatus.r2 ? 'R2+KV' : 'KV 스토리지'} / 개별 최대 ${backendStatus.maxFileSizeMb}MB · 묶음 최대 ${backendStatus.maxBundleFiles}개)`
+        : `ℹ️ 정적 로컬 모드 실행 중입니다. 임시 파일·원문 뷰어는 Cloudflare 배포 주소에서 동작합니다.`;
     }
   }
 
-  // --- 백엔드 API 호출 ---
   async function createRemoteTextShare(text, title) {
     const ttlSeconds = Number(el.shareTtlSelect.value || state.settings.defaultTtl || 3600);
-    const oneTime = el.shareOneTimeCheck.checked;
-    const pin = el.sharePinInput.value.trim();
-
     const res = await fetch('/api/share/text', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, title, ttlSeconds, oneTime, pin })
+      body: JSON.stringify({
+        text,
+        title,
+        ttlSeconds,
+        oneTime: el.shareOneTimeCheck.checked,
+        pin: el.sharePinInput.value.trim()
+      })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || '원문 링크 생성 실패');
@@ -511,6 +569,43 @@
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || '파일 업로드 실패');
     return data;
+  }
+
+  async function createRemoteBundleShare(files, caption) {
+    const form = new FormData();
+    for (const f of files) form.append('files', f, f.name);
+    form.append('caption', caption || '');
+    form.append('ttlSeconds', String(el.shareTtlSelect.value || state.settings.defaultTtl || 3600));
+    form.append('oneTime', String(el.shareOneTimeCheck.checked));
+    form.append('pin', el.sharePinInput.value.trim());
+
+    const res = await fetch('/api/share/bundle', { method: 'POST', body: form });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '묶음 업로드 실패');
+    return data;
+  }
+
+  async function revokeShareByMsgId(msgId) {
+    const room = getActiveRoom();
+    const msg = room.messages.find(m => m.id === msgId);
+    if (!msg?.share?.id || !msg.share.revokeToken) return;
+    if (!confirm('이 공유 링크를 지금 즉시 서버에서 삭제(회수)할까요?\n상대방은 더 이상 열람·다운로드할 수 없게 됩니다.')) return;
+
+    try {
+      const res = await fetch(`/api/revoke/${encodeURIComponent(msg.share.id)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revokeToken: msg.share.revokeToken })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '회수 실패');
+      msg.share.revoked = true;
+      await saveState();
+      renderMessages();
+      showToast('공유 링크를 즉시 회수(삭제)했습니다.');
+    } catch (err) {
+      showToast(`회수 오류: ${err.message}`);
+    }
   }
 
   function splitChunks(text, size = KAKAO_TEXT_LIMIT) {
@@ -545,7 +640,7 @@
 
   // --- 테마 & 설정 적용 ---
   function applyThemeAndSettings() {
-    const { theme, chatBg, shortcut, longTextMode, defaultTtl, piiGuard, kakaoKey } = state.settings;
+    const { theme, chatBg, shortcut, longTextMode, defaultTtl, piiGuard, autoLockMinutes, kakaoKey } = state.settings;
     document.body.dataset.theme = theme;
     document.body.dataset.chatBg = theme === 'dark' ? 'dark' : chatBg;
 
@@ -556,11 +651,13 @@
     el.defaultTtlSelect.value = String(defaultTtl || 3600);
     el.shareTtlSelect.value = String(defaultTtl || 3600);
     el.piiGuardCheck.checked = piiGuard !== false;
+    el.autoLockSelect.value = String(autoLockMinutes || 0);
     el.kakaoKeyInput.value = kakaoKey || '';
 
     el.bgPicker.querySelectorAll('.bg-option').forEach(btn => {
       btn.classList.toggle('selected', btn.dataset.bg === (theme === 'dark' ? 'dark' : chatBg));
     });
+    resetIdleTimer();
   }
 
   // --- 렌더링 ---
@@ -570,6 +667,7 @@
     renderSnippetList();
     renderChatHeader();
     renderMessages();
+    renderAttachmentBar();
     updateComposerState();
   }
 
@@ -579,7 +677,9 @@
       if (!q) return true;
       const inMeta = room.name.toLowerCase().includes(q) || (room.memo || '').toLowerCase().includes(q);
       const inMsgs = room.messages.some(m =>
-        (m.text || '').toLowerCase().includes(q) || (m.share?.filename || '').toLowerCase().includes(q)
+        (m.text || '').toLowerCase().includes(q) ||
+        (m.share?.filename || '').toLowerCase().includes(q) ||
+        (m.share?.filenames || []).some(n => n.toLowerCase().includes(q))
       );
       return inMeta || inMsgs;
     });
@@ -592,7 +692,7 @@
     el.roomList.innerHTML = filtered.map(room => {
       const last = room.messages[room.messages.length - 1];
       const preview = last
-        ? (last.text || (last.share?.filename ? `📎 ${last.share.filename}` : last.image ? '🖼️ 사진 첨부' : ''))
+        ? (last.text || (last.share?.type === 'bundle' ? `📦 묶음 파일 ${last.share.fileCount}개` : last.share?.filename ? `📎 ${last.share.filename}` : last.image ? '🖼️ 사진 첨부' : ''))
         : (room.memo || '아직 발신 기록이 없습니다.');
       const time = last ? formatTime(last.createdAt) : '';
       const isActive = room.id === state.activeRoomId;
@@ -653,13 +753,48 @@
     const latestPinned = pinnedMsgs[pinnedMsgs.length - 1];
     if (latestPinned) {
       el.pinnedBar.hidden = false;
-      const summary = latestPinned.text || (latestPinned.share?.filename ? `📎 ${latestPinned.share.filename}` : '🖼️ 사진 메시지');
+      const summary = latestPinned.text || (latestPinned.share?.filename ? `📎 ${latestPinned.share.filename}` : '🖼️ 사진/파일 메시지');
       el.pinnedJumpBtn.textContent = pinnedMsgs.length > 1 ? `${summary} (외 ${pinnedMsgs.length - 1}건)` : summary;
       el.pinnedJumpBtn.dataset.msgId = latestPinned.id;
       el.pinnedResendBtn.dataset.msgId = latestPinned.id;
     } else {
       el.pinnedBar.hidden = true;
     }
+  }
+
+  function renderShareCardHtml(msg) {
+    const s = msg.share;
+    if (!s) return '';
+
+    const expired = s.expiresAt && Date.now() > Date.parse(s.expiresAt);
+    const titleLabel = s.type === 'bundle'
+      ? `📦 묶음 파일 공유 (${s.fileCount}개 · ${formatBytes(s.totalSize || 0)})`
+      : s.type === 'file'
+        ? '📎 임시 파일 공유'
+        : '📄 원문 뷰어 링크';
+
+    const fileListHtml = s.type === 'bundle' && Array.isArray(s.filenames)
+      ? `<ul class="share-card-files">${s.filenames.map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul>`
+      : s.filename
+        ? `<div>${escapeHtml(s.filename)} (${formatBytes(s.size || 0)})</div>`
+        : '';
+
+    const canRevoke = s.revokeToken && !s.revoked && !expired;
+    const statusHtml = s.revoked
+      ? `<div class="share-card-revoked">🚫 발신자가 즉시 회수함 (서버 삭제 완료)</div>`
+      : expired
+        ? `<div class="share-card-meta">⏱️ 만료됨 (${escapeHtml(new Date(s.expiresAt).toLocaleString('ko-KR'))})</div>`
+        : `<a class="share-card-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.url)}</a>
+           <div class="share-card-meta">만료: ${escapeHtml(new Date(s.expiresAt).toLocaleString('ko-KR'))}</div>
+           ${canRevoke ? `<button type="button" class="share-revoke-btn" data-action="revoke" data-msg-id="${escapeHtml(msg.id)}">🚫 링크 즉시 회수</button>` : ''}`;
+
+    return `
+      <div class="share-card">
+        <div class="share-card-title">${titleLabel}${s.hasPin ? ' 🔒' : ''}${s.oneTime ? ' · 1회용' : ''}</div>
+        ${fileListHtml}
+        ${statusHtml}
+      </div>
+    `;
   }
 
   function renderMessages() {
@@ -671,35 +806,25 @@
     if (showFavoritesOnly) list = list.filter(m => m.favorite);
     if (qLower) {
       list = list.filter(m =>
-        (m.text || '').toLowerCase().includes(qLower) || (m.share?.filename || '').toLowerCase().includes(qLower)
+        (m.text || '').toLowerCase().includes(qLower) ||
+        (m.share?.filename || '').toLowerCase().includes(qLower) ||
+        (m.share?.filenames || []).some(n => n.toLowerCase().includes(qLower))
       );
     }
 
     el.msgSearchCount.textContent = q ? `${list.length}건` : '';
 
     if (!list.length) {
-      if (showFavoritesOnly || q) {
-        el.messageList.innerHTML = `
-          <div class="empty-guide">
-            <h3>${showFavoritesOnly ? '⭐ 즐겨찾기한 메시지가 없습니다' : '🔍 검색 결과가 없습니다'}</h3>
-            <ul>
-              <li>${showFavoritesOnly ? '메시지 아래 <strong>☆ 고정</strong> 버튼을 눌러 중요 발신 내역을 고정해 두세요.' : '다른 검색어로 다시 찾아보세요.'}</li>
-            </ul>
-          </div>
-        `;
-      } else {
-        el.messageList.innerHTML = `
-          <div class="empty-guide">
+      el.messageList.innerHTML = (showFavoritesOnly || q)
+        ? `<div class="empty-guide"><h3>${showFavoritesOnly ? '⭐ 즐겨찾기한 메시지가 없습니다' : '🔍 검색 결과가 없습니다'}</h3><ul><li>${showFavoritesOnly ? '메시지 아래 <strong>☆ 고정</strong> 버튼을 눌러 중요 내역을 고정해 두세요.' : '다른 검색어로 다시 찾아보세요.'}</li></ul></div>`
+        : `<div class="empty-guide">
             <h3>${escapeHtml(room.icon)} ${escapeHtml(room.name)}</h3>
             <ul>
-              <li><strong>파일·사진 임시 공유:</strong> <code>📎 파일</code> 또는 드래그앤드롭으로 최대 25MB 파일을 올리면 만료·1회용·비밀번호 보호 링크가 자동 생성됩니다.</li>
-              <li><strong>긴 글 원문 뷰어:</strong> 200자가 넘는 안내문도 원문 뷰어 링크 1개로 깔끔하게 전달합니다.</li>
-              <li><strong>방화벽 우회 QR 코드:</strong> <code>📱 QR</code> 버튼으로 스마트폰 카메라 스캔 즉시 전달할 수 있습니다.</li>
-              <li><strong>개인정보 발송 경고:</strong> 주민번호·전화번호·계좌번호가 감지되면 마스킹 후 전송할 수 있습니다.</li>
+              <li><strong>묶음 파일·사진 전송:</strong> 여러 파일을 한 번에 드래그하면 묶음 링크로 전달되며, 잘못 보낸 링크는 <strong>🚫 즉시 회수</strong>할 수 있습니다.</li>
+              <li><strong>스마트 상용구 &amp; 📅 일정(.ics):</strong> <code>{일시}</code> 빈칸 채우기 템플릿과 스마트폰 캘린더 등록 파일을 바로 생성합니다.</li>
+              <li><strong>사무실 PC 보안:</strong> <code>Ctrl+L</code>(좌측 <code>🔒</code>)로 원클릭 화면 잠금 및 개인정보 발송 전 자동 마스킹을 지원합니다.</li>
             </ul>
-          </div>
-        `;
-      }
+          </div>`;
       return;
     }
 
@@ -715,14 +840,7 @@
 
       const imgHtml = msg.image ? `<img class="msg-image" src="${msg.image}" alt="첨부 이미지" data-zoom-src="${msg.image}" />` : '';
       const textHtml = msg.text ? `<div class="msg-text">${highlightText(msg.text, q)}</div>` : '';
-      const shareHtml = msg.share ? `
-        <div class="share-card">
-          <div class="share-card-title">${msg.share.type === 'file' ? '📎 임시 파일 공유' : '📄 원문 뷰어 링크'}${msg.share.hasPin ? ' 🔒' : ''}${msg.share.oneTime ? ' · 1회용' : ''}</div>
-          ${msg.share.filename ? `<div>${escapeHtml(msg.share.filename)} (${formatBytes(msg.share.size || 0)})</div>` : ''}
-          <a class="share-card-link" href="${escapeHtml(msg.share.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(msg.share.url)}</a>
-          <div class="share-card-meta">만료: ${escapeHtml(new Date(msg.share.expiresAt).toLocaleString('ko-KR'))}</div>
-        </div>
-      ` : '';
+      const shareHtml = renderShareCardHtml(msg);
       const badgeHtml = msg.channel === 'kakao' ? `<span class="msg-badge">카톡발송</span>` : '';
 
       htmlParts.push(`
@@ -749,21 +867,109 @@
     if (!q) el.chatCanvas.scrollTop = el.chatCanvas.scrollHeight;
   }
 
+  function renderAttachmentBar() {
+    if (!pendingAttachments.length) {
+      el.attachmentBar.hidden = true;
+      el.attachmentChips.innerHTML = '';
+      return;
+    }
+    el.attachmentBar.hidden = false;
+    el.attachmentChips.innerHTML = pendingAttachments.map(att => `
+      <div class="attach-chip" data-att-id="${escapeHtml(att.id)}">
+        ${att.previewUrl ? `<img src="${att.previewUrl}" alt="" />` : `<span>📎</span>`}
+        <span class="attach-chip-name" title="${escapeHtml(att.name)}">${escapeHtml(att.name)}</span>
+        <span class="attach-chip-size">${escapeHtml(att.sizeLabel)}</span>
+        <button type="button" class="attach-chip-remove" data-remove-att="${escapeHtml(att.id)}" aria-label="첨부 제거">✕</button>
+      </div>
+    `).join('');
+  }
+
   function updateComposerState() {
     const len = el.messageInput.value.length;
     el.charCounter.textContent = len > KAKAO_TEXT_LIMIT ? `${len}자 (긴 글)` : `${len}자`;
     el.charCounter.classList.toggle('over-chunk', len > KAKAO_TEXT_LIMIT);
-    el.sendBtn.disabled = isSending || (len === 0 && !pendingAttachment);
+    el.sendBtn.disabled = isSending || (len === 0 && pendingAttachments.length === 0);
     el.sendBtn.textContent = isSending ? '전송 중...' : '전송';
+  }
+
+  // --- ② 다중 파일 첨부 ---
+  function addAttachmentFiles(fileList) {
+    const incoming = Array.from(fileList || []);
+    if (!incoming.length) return;
+
+    const maxBytes = (backendStatus.maxFileSizeMb || 15) * 1024 * 1024;
+    let added = 0;
+
+    for (const file of incoming) {
+      if (pendingAttachments.length >= backendStatus.maxBundleFiles) {
+        showToast(`최대 ${backendStatus.maxBundleFiles}개 파일까지 묶어 첨부할 수 있습니다.`);
+        break;
+      }
+      if (file.size > maxBytes) {
+        showToast(`"${file.name}"이 최대 용량(${backendStatus.maxFileSizeMb}MB)을 초과합니다.`);
+        continue;
+      }
+
+      const id = uid('att');
+      const isImg = Boolean(file.type && file.type.startsWith('image/'));
+      const entry = {
+        id,
+        kind: isImg ? 'image' : 'file',
+        file,
+        previewUrl: null,
+        name: file.name || (isImg ? '붙여넣은_이미지.png' : '첨부파일'),
+        sizeBytes: file.size,
+        sizeLabel: formatBytes(file.size)
+      };
+      pendingAttachments.push(entry);
+      added++;
+
+      if (isImg) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const MAX_DIM = 1200;
+            let { width, height } = img;
+            if (width > MAX_DIM || height > MAX_DIM) {
+              const ratio = Math.min(MAX_DIM / width, MAX_DIM / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            entry.previewUrl = canvas.toDataURL('image/webp', 0.8);
+            renderAttachmentBar();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+
+    if (added > 0) {
+      renderAttachmentBar();
+      updateComposerState();
+      showToast(added === 1 ? `"${incoming[0].name || '파일'}" 첨부됨` : `파일 ${added}개가 묶음 첨부되었습니다.`);
+    }
+  }
+
+  function clearAttachments() {
+    pendingAttachments = [];
+    el.imageFileInput.value = '';
+    el.generalFileInput.value = '';
+    renderAttachmentBar();
+    updateComposerState();
   }
 
   // --- 메시지/파일 전송 ---
   async function sendMessage() {
     if (isSending) return;
     let text = el.messageInput.value.trim();
-    if (!text && !pendingAttachment) return;
+    if (!text && !pendingAttachments.length) return;
 
-    // 개인정보 발송 전 자동 경고
     if (state.settings.piiGuard !== false && text) {
       const detected = detectPii(text);
       if (detected.length) {
@@ -782,41 +988,67 @@
     const room = getActiveRoom();
     let shareMeta = null;
     let dispatchResult = 'local';
+    const firstImgPreview = pendingAttachments.find(a => a.kind === 'image')?.previewUrl || null;
 
     try {
-      // 1) 파일 또는 이미지 첨부 + 백엔드 연결됨 → 임시 공유 링크 생성
-      if (pendingAttachment && backendStatus.ok && backendStatus.fileReady) {
-        const uploaded = await createRemoteFileShare(pendingAttachment.file, text);
+      // 1) 다중 파일(2개 이상) 묶음 전송
+      if (pendingAttachments.length >= 2 && backendStatus.ok && backendStatus.fileReady) {
+        const uploaded = await createRemoteBundleShare(pendingAttachments.map(a => a.file), text);
+        shareMeta = {
+          type: 'bundle',
+          id: uploaded.id,
+          url: uploaded.url,
+          revokeToken: uploaded.revokeToken,
+          revoked: false,
+          fileCount: uploaded.fileCount,
+          totalSize: uploaded.totalSize,
+          filenames: uploaded.filenames,
+          expiresAt: uploaded.expiresAt,
+          oneTime: uploaded.oneTime,
+          hasPin: uploaded.hasPin
+        };
+        const summary = text
+          ? `${text.slice(0, 140)}\n📦 파일 ${uploaded.fileCount}개 묶음`
+          : `📦 파일 ${uploaded.fileCount}개 묶음 (${formatBytes(uploaded.totalSize)})`;
+        dispatchResult = await dispatchToKakaoOrClipboard(summary, uploaded.url);
+      }
+      // 2) 단일 파일/사진 전송
+      else if (pendingAttachments.length === 1 && backendStatus.ok && backendStatus.fileReady) {
+        const att = pendingAttachments[0];
+        const uploaded = await createRemoteFileShare(att.file, text);
         shareMeta = {
           type: 'file',
           id: uploaded.id,
           url: uploaded.url,
+          revokeToken: uploaded.revokeToken,
+          revoked: false,
           filename: uploaded.filename,
           size: uploaded.size,
           expiresAt: uploaded.expiresAt,
           oneTime: uploaded.oneTime,
           hasPin: uploaded.hasPin
         };
-        const shareSummary = text
+        const summary = text
           ? `${text.slice(0, 140)}\n📎 ${uploaded.filename}`
           : `📎 ${uploaded.filename} (${formatBytes(uploaded.size)})`;
-        dispatchResult = await dispatchToKakaoOrClipboard(shareSummary, uploaded.url);
+        dispatchResult = await dispatchToKakaoOrClipboard(summary, uploaded.url);
       }
-      // 2) 200자 초과 텍스트 + 원문 뷰어 모드 + 백엔드 KV 연결됨
+      // 3) 200자 초과 원문 뷰어 링크
       else if (text.length > KAKAO_TEXT_LIMIT && state.settings.longTextMode === 'viewer' && backendStatus.ok && backendStatus.kv) {
         const created = await createRemoteTextShare(text, room.name);
         shareMeta = {
           type: 'text',
           id: created.id,
           url: created.url,
+          revokeToken: created.revokeToken,
+          revoked: false,
           expiresAt: created.expiresAt,
           oneTime: created.oneTime,
           hasPin: created.hasPin
         };
-        const preview = `${text.slice(0, 140)}…\n📄 전문 보기`;
-        dispatchResult = await dispatchToKakaoOrClipboard(preview, created.url);
+        dispatchResult = await dispatchToKakaoOrClipboard(`${text.slice(0, 140)}…\n📄 전문 보기`, created.url);
       }
-      // 3) 일반 텍스트(또는 정적 폴백)
+      // 4) 일반 텍스트
       else if (text) {
         if (text.length > KAKAO_TEXT_LIMIT && state.settings.longTextMode === 'split' && sdkConnected) {
           const chunks = splitChunks(text, KAKAO_TEXT_LIMIT - 10);
@@ -827,35 +1059,31 @@
         }
       }
 
-      const newMsg = {
+      room.messages.push({
         id: uid('msg'),
         text,
-        image: pendingAttachment?.kind === 'image' ? pendingAttachment.previewUrl : null,
+        image: firstImgPreview,
         share: shareMeta,
         favorite: false,
         channel: dispatchResult === 'kakao' ? 'kakao' : 'local',
         createdAt: new Date().toISOString()
-      };
-
-      room.messages.push(newMsg);
+      });
       await saveState();
 
       el.messageInput.value = '';
       el.sharePinInput.value = '';
       el.shareOneTimeCheck.checked = false;
-      clearAttachment();
+      clearAttachments();
       renderRoomList();
       renderChatHeader();
       renderMessages();
 
       if (shareMeta) {
         showToast(dispatchResult === 'kakao'
-          ? '임시 공유 링크 생성 완료 · 카카오톡 공유 창을 열었습니다.'
-          : '임시 공유 링크 생성 + 클립보드 복사 완료 (📱 QR로도 전달 가능)');
-      } else if (dispatchResult === 'kakao') {
-        showToast('카카오톡 공유 창을 열었습니다.');
+          ? '공유 링크 생성 완료 · 카카오톡 공유 창을 열었습니다.'
+          : '공유 링크 생성 + 클립보드 복사 완료 (🚫 회수·📱 QR 가능)');
       } else {
-        showToast('로컬 기록 저장 + 클립보드 복사 완료');
+        showToast(dispatchResult === 'kakao' ? '카카오톡 공유 창을 열었습니다.' : '로컬 기록 저장 + 클립보드 복사 완료');
       }
     } catch (err) {
       showToast(`전송 중 오류: ${err.message}`);
@@ -869,107 +1097,73 @@
     const room = getActiveRoom();
     const target = room.messages.find(m => m.id === msgId);
     if (!target) return;
-
-    const shareUrl = target.share?.url || null;
+    const shareUrl = (target.share && !target.share.revoked) ? target.share.url : null;
     const text = target.text || (target.share?.filename ? `📎 ${target.share.filename}` : '');
     const res = await dispatchToKakaoOrClipboard(text, shareUrl);
-    if (res === 'kakao') {
-      showToast('카카오톡 공유 창으로 재전송을 시작했습니다.');
-    } else {
-      showToast('내용(또는 공유 링크)을 클립보드에 복사했습니다.');
-    }
+    showToast(res === 'kakao' ? '카카오톡 공유 창으로 재전송을 시작했습니다.' : '내용(또는 링크)을 클립보드에 복사했습니다.');
   }
 
-  // --- 이미지/일반 파일 첨부 ---
-  function attachGeneralFile(file) {
-    if (!file) return;
-    if (file.type && file.type.startsWith('image/')) {
-      attachImageFile(file);
-      return;
+  // --- ③ 스마트 상용구 ---
+  function extractPlaceholders(body) {
+    const vars = [];
+    const seen = new Set();
+    for (const m of body.matchAll(/\{([^{}\r\n]{1,24})\}/g)) {
+      const name = m[1].trim();
+      if (name && !seen.has(name)) {
+        seen.add(name);
+        vars.push(name);
+      }
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      showToast('파일은 최대 25MB까지 첨부할 수 있습니다.');
-      return;
-    }
-    pendingAttachment = {
-      kind: 'file',
-      file,
-      previewUrl: null,
-      name: file.name,
-      sizeBytes: file.size,
-      sizeLabel: formatBytes(file.size)
-    };
-    el.attachmentThumb.hidden = true;
-    el.attachmentFileIcon.hidden = false;
-    el.attachmentName.textContent = file.name;
-    el.attachmentSize.textContent = pendingAttachment.sizeLabel;
-    el.attachmentBar.hidden = false;
+    return vars;
+  }
+
+  function renderSmartPreview() {
+    if (!activeSmartSnippet) return '';
+    let result = activeSmartSnippet.body;
+    el.smartSnippetFields.querySelectorAll('input[data-var]').forEach(inp => {
+      const key = inp.dataset.var;
+      const val = inp.value.trim() || `{${key}}`;
+      result = result.split(`{${key}}`).join(val);
+    });
+    el.smartSnippetPreview.textContent = result;
+    return result;
+  }
+
+  function insertTextToComposer(text, label) {
+    const current = el.messageInput.value;
+    el.messageInput.value = (current ? `${current}\n${text}` : text).slice(0, 20000);
+    el.snippetPopover.hidden = true;
     updateComposerState();
-    showToast(`파일 "${file.name}" 첨부됨`);
+    el.messageInput.focus();
+    if (label) showToast(label);
   }
 
-  function attachImageFile(file) {
-    if (!file || !file.type.startsWith('image/')) {
-      showToast('이미지 파일만 선택해 주세요.');
+  function handleSnippetSelect(snippetId) {
+    const snip = state.snippets.find(s => s.id === snippetId);
+    if (!snip) return;
+
+    const vars = extractPlaceholders(snip.body);
+    if (!vars.length) {
+      insertTextToComposer(snip.body, `상용구 "${snip.title}" 삽입됨`);
       return;
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      showToast('이미지는 최대 25MB까지 첨부할 수 있습니다.');
-      return;
-    }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const MAX_DIM = 1400;
-        let { width, height } = img;
-        if (width > MAX_DIM || height > MAX_DIM) {
-          const ratio = Math.min(MAX_DIM / width, MAX_DIM / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-        const previewUrl = canvas.toDataURL('image/webp', 0.82);
-
-        pendingAttachment = {
-          kind: 'image',
-          file,
-          previewUrl,
-          name: file.name || '붙여넣은_이미지.png',
-          sizeBytes: file.size,
-          sizeLabel: `${formatBytes(file.size)} (이미지)`
-        };
-
-        el.attachmentThumb.src = previewUrl;
-        el.attachmentThumb.hidden = false;
-        el.attachmentFileIcon.hidden = true;
-        el.attachmentName.textContent = pendingAttachment.name;
-        el.attachmentSize.textContent = pendingAttachment.sizeLabel;
-        el.attachmentBar.hidden = false;
-        updateComposerState();
-        showToast('이미지가 첨부되었습니다.');
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
+    activeSmartSnippet = snip;
+    el.smartSnippetTitle.textContent = `⚡ ${snip.title}`;
+    el.smartSnippetFields.innerHTML = vars.map(v => `
+      <div>
+        <label class="field-label">${escapeHtml(v)}</label>
+        <input type="text" class="text-input" data-var="${escapeHtml(v)}" placeholder="${escapeHtml(v)} 입력..." />
+      </div>
+    `).join('');
+    el.snippetPopover.hidden = true;
+    renderSmartPreview();
+    openModal('smartSnippetModal');
+    const first = el.smartSnippetFields.querySelector('input');
+    if (first) first.focus();
   }
 
-  function clearAttachment() {
-    pendingAttachment = null;
-    el.attachmentBar.hidden = true;
-    el.attachmentThumb.removeAttribute('src');
-    el.attachmentThumb.hidden = true;
-    el.attachmentFileIcon.hidden = true;
-    el.imageFileInput.value = '';
-    el.generalFileInput.value = '';
-    updateComposerState();
-  }
-
-  // --- 모달 제어 ---
+  // --- 모달 ---
   function openModal(id) { document.getElementById(id).hidden = false; }
   function closeModal(id) { document.getElementById(id).hidden = true; }
 
@@ -1008,7 +1202,7 @@
       el.snippetBodyInput.value = snip.body;
       el.deleteSnippetBtn.hidden = false;
     } else {
-      el.snippetModalTitle.textContent = '새 상용구 추가';
+      el.snippetModalTitle.textContent = '새 상용구 추가 ({변수} 입력 시 스마트 상용구)';
       el.snippetFormId.value = '';
       el.snippetTitleInput.value = '';
       el.snippetBodyInput.value = '';
@@ -1016,17 +1210,6 @@
     }
     openModal('snippetModal');
     el.snippetTitleInput.focus();
-  }
-
-  function insertSnippetText(snippetId) {
-    const snip = state.snippets.find(s => s.id === snippetId);
-    if (!snip) return;
-    const current = el.messageInput.value;
-    el.messageInput.value = (current ? `${current}\n${snip.body}` : snip.body).slice(0, 20000);
-    el.snippetPopover.hidden = true;
-    updateComposerState();
-    el.messageInput.focus();
-    showToast(`상용구 "${snip.title}" 삽입됨`);
   }
 
   function exportRoomTxt() {
@@ -1072,22 +1255,22 @@
       openModal('settingsModal');
     });
 
+    el.lockScreenBtn.addEventListener('click', lockScreen);
+
     el.themeToggleBtn.addEventListener('click', async () => {
       state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
       await saveState();
       applyThemeAndSettings();
     });
 
-    el.sdkStatusBtn.addEventListener('click', () => {
-      showToast(el.paneSdkBadge.textContent);
-    });
+    el.sdkStatusBtn.addEventListener('click', () => showToast(el.paneSdkBadge.textContent));
 
+    // 방 검색·선택
     el.toggleRoomSearchBtn.addEventListener('click', () => {
       el.roomSearchWrap.hidden = !el.roomSearchWrap.hidden;
       if (!el.roomSearchWrap.hidden) el.roomSearchInput.focus();
       else { roomSearchQuery = ''; el.roomSearchInput.value = ''; renderRoomList(); }
     });
-
     el.roomSearchInput.addEventListener('input', e => { roomSearchQuery = e.target.value; renderRoomList(); });
     el.clearRoomSearchBtn.addEventListener('click', () => { roomSearchQuery = ''; el.roomSearchInput.value = ''; renderRoomList(); el.roomSearchInput.focus(); });
     el.addRoomBtn.addEventListener('click', () => openRoomModal(null));
@@ -1107,6 +1290,7 @@
       el.app.classList.add('mobile-chat-open');
     });
 
+    // 상용구
     el.addSnippetBtn.addEventListener('click', () => openSnippetModal(null));
     el.snippetList.addEventListener('click', e => {
       const editBtn = e.target.closest('[data-edit-snippet]');
@@ -1116,14 +1300,86 @@
         return;
       }
       const insertEl = e.target.closest('[data-insert-snippet]');
-      if (insertEl) insertSnippetText(insertEl.dataset.insertSnippet);
+      if (insertEl) handleSnippetSelect(insertEl.dataset.insertSnippet);
     });
 
     el.popoverSnippetList.addEventListener('click', e => {
       const btn = e.target.closest('[data-insert-snippet]');
-      if (btn) insertSnippetText(btn.dataset.insertSnippet);
+      if (btn) handleSnippetSelect(btn.dataset.insertSnippet);
     });
 
+    el.smartSnippetFields.addEventListener('input', renderSmartPreview);
+    el.smartSnippetForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const filled = renderSmartPreview();
+      closeModal('smartSnippetModal');
+      insertTextToComposer(filled, `스마트 상용구 "${activeSmartSnippet?.title || ''}" 삽입됨`);
+      activeSmartSnippet = null;
+    });
+
+    // ⑤ 일정 모달
+    el.openEventModalBtn.addEventListener('click', () => {
+      if (!el.eventDateInput.value) {
+        const now = new Date();
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        el.eventDateInput.value = `${yyyy}-${mm}-${dd}`;
+      }
+      openModal('eventModal');
+      el.eventTitleInput.focus();
+    });
+
+    el.eventForm.addEventListener('submit', e => {
+      e.preventDefault();
+      const title = el.eventTitleInput.value.trim();
+      const date = el.eventDateInput.value;
+      const start = el.eventStartInput.value;
+      const end = el.eventEndInput.value;
+      const location = el.eventLocationInput.value.trim();
+      const memo = el.eventMemoInput.value.trim();
+      if (!title || !date) return;
+
+      const dObj = new Date(`${date}T00:00:00`);
+      const days = ['일', '월', '화', '수', '목', '금', '토'];
+      const datePretty = `${date} (${days[dObj.getDay()]})`;
+
+      const lines = [
+        `📅 [일정 안내] ${title}`,
+        `• 일시: ${datePretty} ${start} ~ ${end}`,
+        location ? `• 장소: ${location}` : '',
+        memo ? `• 안내: ${memo}` : '',
+        '※ 첨부된 .ics 파일을 열면 스마트폰 캘린더에 바로 등록됩니다.'
+      ].filter(Boolean).join('\n');
+
+      const icsText = buildIcsContent({ title, date, start, end, location, memo });
+      const safeFilename = `${title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 40)}.ics`;
+      const icsFile = new File([icsText], safeFilename, { type: 'text/calendar;charset=utf-8' });
+
+      insertTextToComposer(lines);
+      addAttachmentFiles([icsFile]);
+      closeModal('eventModal');
+      el.eventForm.reset();
+      showToast('일정 안내 문구와 .ics 캘린더 파일이 첨부되었습니다.');
+    });
+
+    // ④ 잠금 해제 폼
+    el.unlockForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      const entered = el.unlockPinInput.value.trim();
+      const hash = await sha256Hex(`lock:${entered}`);
+      if (hash === state.settings.lockPinHash) {
+        el.lockOverlay.hidden = true;
+        el.unlockError.hidden = true;
+        resetIdleTimer();
+        showToast('화면 잠금이 해제되었습니다.');
+      } else {
+        el.unlockError.hidden = false;
+        el.unlockPinInput.select();
+      }
+    });
+
+    // 채팅 헤더
     el.mobileBackBtn.addEventListener('click', () => el.app.classList.remove('mobile-chat-open'));
     el.toggleFavoriteFilterBtn.addEventListener('click', () => { showFavoritesOnly = !showFavoritesOnly; renderChatHeader(); renderMessages(); });
     el.toggleMsgSearchBtn.addEventListener('click', () => {
@@ -1159,12 +1415,9 @@
         setTimeout(() => row.classList.remove('highlight-flash'), 1200);
       }
     });
+    el.pinnedResendBtn.addEventListener('click', () => { const id = el.pinnedResendBtn.dataset.msgId; if (id) resendMessageById(id); });
 
-    el.pinnedResendBtn.addEventListener('click', () => {
-      const id = el.pinnedResendBtn.dataset.msgId;
-      if (id) resendMessageById(id);
-    });
-
+    // 말풍선 액션 (회수 / 고정 / 복사 / QR / 재전송 / 삭제)
     el.messageList.addEventListener('click', async e => {
       const zoomImg = e.target.closest('[data-zoom-src]');
       if (zoomImg) { el.lightboxImage.src = zoomImg.dataset.zoomSrc; openModal('imageModal'); return; }
@@ -1173,6 +1426,11 @@
       if (!actionBtn) return;
 
       const { action, msgId } = actionBtn.dataset;
+      if (action === 'revoke') {
+        await revokeShareByMsgId(msgId);
+        return;
+      }
+
       const room = getActiveRoom();
       const idx = room.messages.findIndex(m => m.id === msgId);
       if (idx === -1) return;
@@ -1186,15 +1444,13 @@
         renderMessages();
         showToast(msg.favorite ? '상단에 고정(즐겨찾기)했습니다.' : '고정을 해제했습니다.');
       } else if (action === 'copy') {
-        const payload = msg.share?.url
-          ? (msg.text ? `${msg.text}\n${msg.share.url}` : msg.share.url)
-          : msg.text;
-        if (!payload) { showToast('복사할 텍스트나 링크가 없습니다.'); return; }
+        const url = (msg.share && !msg.share.revoked) ? msg.share.url : '';
+        const payload = url ? (msg.text ? `${msg.text}\n${url}` : url) : msg.text;
+        if (!payload) { showToast('복사할 내용이 없습니다.'); return; }
         await copyToClipboard(payload);
         showToast('클립보드에 복사했습니다.');
       } else if (action === 'qr') {
-        const qrTarget = msg.share?.url || msg.text || '';
-        openQrModal(qrTarget);
+        openQrModal((msg.share && !msg.share.revoked ? msg.share.url : '') || msg.text || '');
       } else if (action === 'resend') {
         await resendMessageById(msgId);
       } else if (action === 'delete') {
@@ -1205,6 +1461,15 @@
         renderMessages();
         showToast('기록을 삭제했습니다.');
       }
+    });
+
+    // 첨부 칩 개별 제거
+    el.attachmentChips.addEventListener('click', e => {
+      const rm = e.target.closest('[data-remove-att]');
+      if (!rm) return;
+      pendingAttachments = pendingAttachments.filter(a => a.id !== rm.dataset.removeAtt);
+      renderAttachmentBar();
+      updateComposerState();
     });
 
     // 입력창 & 툴바
@@ -1223,21 +1488,24 @@
     el.messageInput.addEventListener('paste', e => {
       const items = e.clipboardData?.items;
       if (!items) return;
+      const files = [];
       for (const item of items) {
         if (item.type.startsWith('image/')) {
-          e.preventDefault();
-          attachImageFile(item.getAsFile());
-          break;
+          const f = item.getAsFile();
+          if (f) files.push(f);
         }
+      }
+      if (files.length) {
+        e.preventDefault();
+        addAttachmentFiles(files);
       }
     });
 
     el.sendBtn.addEventListener('click', sendMessage);
     el.attachImageBtn.addEventListener('click', () => el.imageFileInput.click());
     el.attachFileBtn.addEventListener('click', () => el.generalFileInput.click());
-    el.imageFileInput.addEventListener('change', e => { if (e.target.files?.[0]) attachImageFile(e.target.files[0]); });
-    el.generalFileInput.addEventListener('change', e => { if (e.target.files?.[0]) attachGeneralFile(e.target.files[0]); });
-    el.removeAttachmentBtn.addEventListener('click', clearAttachment);
+    el.imageFileInput.addEventListener('change', e => { addAttachmentFiles(e.target.files); e.target.value = ''; });
+    el.generalFileInput.addEventListener('change', e => { addAttachmentFiles(e.target.files); e.target.value = ''; });
 
     el.quickSnippetBtn.addEventListener('click', () => { el.snippetPopover.hidden = !el.snippetPopover.hidden; });
     el.closeSnippetPopoverBtn.addEventListener('click', () => { el.snippetPopover.hidden = true; });
@@ -1250,10 +1518,7 @@
       showToast('불필요한 공백과 줄바꿈을 정리했습니다.');
     });
 
-    el.composerQrBtn.addEventListener('click', () => {
-      openQrModal(el.messageInput.value.trim());
-    });
-
+    el.composerQrBtn.addEventListener('click', () => openQrModal(el.messageInput.value.trim()));
     el.shortcutToggleBtn.addEventListener('click', async () => {
       state.settings.shortcut = state.settings.shortcut === 'enter' ? 'ctrlEnter' : 'enter';
       await saveState();
@@ -1266,11 +1531,10 @@
     el.chatCanvas.addEventListener('drop', e => {
       e.preventDefault();
       el.dropOverlay.hidden = true;
-      const file = e.dataTransfer?.files?.[0];
-      if (file) attachGeneralFile(file);
+      if (e.dataTransfer?.files?.length) addAttachmentFiles(e.dataTransfer.files);
     });
 
-    // 채팅방 모달
+    // 방/상용구 모달 폼
     el.roomEmojiPicker.addEventListener('click', e => {
       const btn = e.target.closest('.emoji-choice');
       if (!btn) return;
@@ -1284,7 +1548,6 @@
       const name = el.roomNameInput.value.trim();
       const memo = el.roomMemoInput.value.trim();
       if (!name) return;
-
       if (id) {
         const room = state.rooms.find(r => r.id === id);
         if (room) { room.icon = selectedRoomEmoji; room.name = name; room.memo = memo; }
@@ -1305,7 +1568,7 @@
     el.deleteRoomBtn.addEventListener('click', async () => {
       const id = el.roomFormId.value;
       if (!id || state.rooms.length <= 1) return;
-      if (!confirm('이 채팅방과 안의 발신 기록을 모두 삭제할까요?')) return;
+      if (!confirm('이 채팅방과 발신 기록을 모두 삭제할까요?')) return;
       state.rooms = state.rooms.filter(r => r.id !== id);
       if (state.activeRoomId === id) state.activeRoomId = state.rooms[0].id;
       await saveState();
@@ -1314,7 +1577,6 @@
       showToast('채팅방을 삭제했습니다.');
     });
 
-    // 상용구 모달
     el.snippetForm.addEventListener('submit', async e => {
       e.preventDefault();
       const id = el.snippetFormId.value;
@@ -1344,12 +1606,34 @@
       showToast('상용구를 삭제했습니다.');
     });
 
-    // 환경설정 모달
+    // 환경설정
     el.saveKakaoKeyBtn.addEventListener('click', async () => {
       state.settings.kakaoKey = el.kakaoKeyInput.value.trim();
       await saveState();
       initKakaoSdk(false);
       showToast(sdkConnected ? '카카오 SDK 연동 완료!' : '앱 키가 저장되었습니다.');
+    });
+
+    el.saveLockPinBtn.addEventListener('click', async () => {
+      const pin = el.lockPinInput.value.trim();
+      if (!pin) {
+        state.settings.lockPinHash = '';
+        await saveState();
+        resetIdleTimer();
+        showToast('화면 잠금 PIN이 해제되었습니다.');
+        return;
+      }
+      state.settings.lockPinHash = await sha256Hex(`lock:${pin}`);
+      el.lockPinInput.value = '';
+      await saveState();
+      resetIdleTimer();
+      showToast('화면 잠금 PIN이 저장되었습니다. (Ctrl+L로 즉시 잠금)');
+    });
+
+    el.autoLockSelect.addEventListener('change', async e => {
+      state.settings.autoLockMinutes = Number(e.target.value);
+      await saveState();
+      resetIdleTimer();
     });
 
     el.shortcutSelect.addEventListener('change', async e => { state.settings.shortcut = e.target.value; await saveState(); applyThemeAndSettings(); });
@@ -1406,27 +1690,20 @@
       showToast('모든 로컬 기록이 초기화되었습니다.');
     });
 
-    // QR 복사 버튼
     el.copyQrContentBtn.addEventListener('click', async () => {
       if (!currentQrContent) return;
       await copyToClipboard(currentQrContent);
       showToast('QR 내용을 클립보드에 복사했습니다.');
     });
 
-    // 개인정보 경고 모달 버튼
     const resolvePii = choice => {
       closeModal('piiModal');
-      if (pendingPiiResolver) {
-        const r = pendingPiiResolver;
-        pendingPiiResolver = null;
-        r(choice);
-      }
+      if (pendingPiiResolver) { const r = pendingPiiResolver; pendingPiiResolver = null; r(choice); }
     };
     el.piiCancelBtn.addEventListener('click', () => resolvePii('cancel'));
     el.piiMaskSendBtn.addEventListener('click', () => resolvePii('mask'));
     el.piiRawSendBtn.addEventListener('click', () => resolvePii('raw'));
 
-    // 모달 닫기 공통
     document.querySelectorAll('.modal-close').forEach(btn => {
       btn.addEventListener('click', () => {
         if (btn.dataset.close === 'piiModal') resolvePii('cancel');
@@ -1443,20 +1720,29 @@
       });
     });
 
+    // 전역 단축키 & 활동 감지
     document.addEventListener('keydown', e => {
+      resetIdleTimer();
+      if (!el.lockOverlay.hidden) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
         el.msgSearchBar.hidden = false;
         el.msgSearchInput.focus();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        lockScreen();
       } else if (e.key === 'Escape') {
         el.snippetPopover.hidden = true;
         if (!el.piiModal.hidden) resolvePii('cancel');
         document.querySelectorAll('.modal-backdrop').forEach(m => { m.hidden = true; });
       }
     });
+
+    ['mousemove', 'mousedown', 'touchstart'].forEach(evt => {
+      document.addEventListener(evt, resetIdleTimer, { passive: true });
+    });
   }
 
-  // --- 초기화 ---
   document.addEventListener('DOMContentLoaded', async () => {
     bindEvents();
     state = await loadState();
