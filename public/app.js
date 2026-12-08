@@ -558,6 +558,26 @@
       : '⬛ 민감정보 가리기: 마우스로 드래그한 영역을 검정 박스로 영구 가림 처리합니다.';
   }
 
+  function openCaptureEditorFromImageFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const snap = document.createElement('canvas');
+        snap.width = img.naturalWidth || img.width;
+        snap.height = img.naturalHeight || img.height;
+        snap.getContext('2d').drawImage(img, 0, 0);
+        captureHistory = [snap];
+        setCaptureMode('mask');
+        renderCaptureCanvas();
+        openModal('captureModal');
+        showToast('붙여넣은 캡처를 편집 창에서 열었습니다. (가리기·자르기·바로 전송)');
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
   async function startScreenCapture() {
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
       showToast('이 브라우저에서는 화면 캡처를 지원하지 않습니다. (Win+Shift+S 후 Ctrl+V를 이용해 주세요)');
@@ -1664,7 +1684,8 @@
       }
     });
 
-    el.messageInput.addEventListener('paste', e => {
+    document.addEventListener('paste', e => {
+      if (!el.lockOverlay.hidden || !el.captureModal.hidden) return;
       const items = e.clipboardData?.items;
       if (!items) return;
       const files = [];
@@ -1674,8 +1695,11 @@
           if (f) files.push(f);
         }
       }
-      if (files.length) {
-        e.preventDefault();
+      if (!files.length) return;
+      e.preventDefault();
+      if (files.length === 1) {
+        openCaptureEditorFromImageFile(files[0]);
+      } else {
         addAttachmentFiles(files);
       }
     });
