@@ -87,6 +87,53 @@ async function loadActiveRecord(env, id) {
   }
 }
 
+function sanitizeRichHtml(rawHtml) {
+  if (typeof rawHtml !== 'string') return '';
+  let html = rawHtml.slice(0, 40000);
+  // 위험 태그와 내용 제거
+  html = html.replace(/<(script|style|iframe|object|embed|link|meta|form|input|button|svg)[^>]*>[\s\S]*?<\/\1>/gi, '');
+  html = html.replace(/<(script|style|iframe|object|embed|link|meta|form|input|button|svg)[^>]*\/?>/gi, '');
+  // 이벤트 핸들러(on*) 및 javascript: 제거
+  html = html.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  html = html.replace(/javascript\s*:/gi, '');
+  // 허용 태그 외 나머지 태그 껍질 제거
+  const allowedTags = new Set(['div', 'p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'span', 'font', 'ul', 'ol', 'li', 'h1', 'h2', 'h3']);
+  html = html.replace(/<\/?([a-z0-9]+)([^>]*)>/gi, (match, tagName, attrs) => {
+    const tag = tagName.toLowerCase();
+    if (!allowedTags.has(tag)) return '';
+    if (match.startsWith('</')) return `</${tag}>`;
+    if (tag === 'br') return '<br>';
+
+    const safeAttrs = [];
+    const styleMatch = attrs.match(/\bstyle\s*=\s*"([^"]*)"/i) || attrs.match(/\bstyle\s*=\s*'([^']*)'/i);
+    if (styleMatch) {
+      const allowedProps = new Set(['color', 'background-color', 'font-weight', 'font-style', 'text-decoration', 'font-size', 'font-family', 'text-align']);
+      const cleanRules = styleMatch[1]
+        .split(';')
+        .map(r => r.trim())
+        .filter(Boolean)
+        .filter(r => {
+          const idx = r.indexOf(':');
+          if (idx === -1) return false;
+          const prop = r.slice(0, idx).trim().toLowerCase();
+          const val = r.slice(idx + 1).trim();
+          return allowedProps.has(prop) && !/url\(|expression\(|import/i.test(val);
+        });
+      if (cleanRules.length) safeAttrs.push(`style="${escapeHtml(cleanRules.join('; '))}"`);
+    }
+    if (tag === 'font') {
+      const colorM = attrs.match(/\bcolor\s*=\s*["']?([#a-z0-9(),\s]+)["']?/i);
+      const sizeM = attrs.match(/\bsize\s*=\s*["']?([1-7])["']?/i);
+      const faceM = attrs.match(/\bface\s*=\s*["']([^"']+)["']/i);
+      if (colorM) safeAttrs.push(`color="${escapeHtml(colorM[1].trim())}"`);
+      if (sizeM) safeAttrs.push(`size="${sizeM[1]}"`);
+      if (faceM) safeAttrs.push(`face="${escapeHtml(faceM[1].trim())}"`);
+    }
+    return safeAttrs.length ? `<${tag} ${safeAttrs.join(' ')}>` : `<${tag}>`;
+  });
+  return html.trim();
+}
+
 async function handleShareText(request, env, origin) {
   if (!env.SHARE_KV) return jsonResponse({ error: 'KV 저장소가 연결되어 있지 않습니다.' }, 503);
 
@@ -94,7 +141,8 @@ async function handleShareText(request, env, origin) {
   try { body = await request.json(); } catch { return jsonResponse({ error: '잘못된 JSON 요청입니다.' }, 400); }
 
   const text = typeof body.text === 'string' ? body.text.trim() : '';
-  if (!text) return jsonResponse({ error: '공유할 텍스트가 비어 있습니다.' }, 400);
+  const richHtml = typeof body.html === 'string' ? sanitizeRichHtml(body.html) : '';
+  if (!text && !richHtml) return jsonResponse({ error: '공유할 텍스트가 비어 있습니다.' }, 400);
   if (text.length > MAX_TEXT_CHARS) {
     return jsonResponse({ error: `텍스트는 최대 ${MAX_TEXT_CHARS.toLocaleString()}자까지 지원합니다.` }, 400);
   }
@@ -112,6 +160,7 @@ async function handleShareText(request, env, origin) {
     type: 'text',
     title,
     text,
+    html: richHtml || null,
     oneTime,
     hasPin: Boolean(pin),
     pinHash: pin ? await sha256(`${id}:${pin}`) : null,
@@ -328,6 +377,7 @@ async function handleViewApi(request, env, ctx, id) {
       type: 'text',
       title: rec.title,
       text: rec.text,
+      html: rec.html || null,
       oneTime: rec.oneTime,
       expiresAt: rec.expiresAt
     });
@@ -586,9 +636,15 @@ function renderViewerHtml(rec, id) {
 
         if (data.type === 'text') {
           document.getElementById('textWrap').hidden = false;
-          document.getElementById('textContent').textContent = data.text;
+          const tc = document.getElementById('textContent');
+          if (data.html) {
+            tc.style.whiteSpace = 'normal';
+            tc.innerHTML = data.html;
+          } else {
+            tc.textContent = data.text;
+          }
           document.getElementById('copyTextBtn').onclick = async () => {
-            await navigator.clipboard.writeText(data.text);
+            await navigator.clipboard.writeText(data.text || tc.innerText);
             document.getElementById('copyTextBtn').textContent = '✅ 복사 완료!';
           };
         } else if (data.type === 'bundle') {

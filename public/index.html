@@ -156,6 +156,20 @@
           <div id="popoverSnippetList" class="popover-list"></div>
         </div>
 
+        <!-- 특수문자·이모지 빠른 선택 팝오버 -->
+        <div class="symbol-popover" id="symbolPopover" hidden>
+          <div class="popover-header">
+            <div class="symbol-tabs" id="symbolTabs">
+              <button type="button" class="symbol-tab active" data-sym-cat="admin">행정기호</button>
+              <button type="button" class="symbol-tab" data-sym-cat="circled">원문자</button>
+              <button type="button" class="symbol-tab" data-sym-cat="emoji">이모지</button>
+              <button type="button" class="symbol-tab" data-sym-cat="divider">구분선</button>
+            </div>
+            <button type="button" class="icon-btn" id="closeSymbolPopoverBtn" aria-label="닫기">✕</button>
+          </div>
+          <div id="symbolGrid" class="symbol-grid"></div>
+        </div>
+
         <textarea
           id="messageInput"
           class="composer-textarea"
@@ -173,6 +187,8 @@
             <button type="button" class="tool-btn" id="captureScreenBtn" title="화면·창 캡처 후 자르기·민감정보 가리기·바로 전송">📸 캡처</button>
             <button type="button" class="tool-btn" id="attachFileBtn" title="문서·일반 파일 묶음 첨부 (최대 10개)">📎 파일</button>
             <button type="button" class="tool-btn" id="quickSnippetBtn" title="빠른 상용구 / 스마트 템플릿">⚡ 상용구</button>
+            <button type="button" class="tool-btn" id="symbolPickerBtn" title="특수문자·원문자·이모지·구분선 삽입">😀 기호</button>
+            <button type="button" class="tool-btn" id="richEditorBtn" title="글자체·색상·굵기·형광펜 서식 공지 작성 (뷰어/카드 이미지 전송)">🎨 서식</button>
             <button type="button" class="tool-btn" id="openEventModalBtn" title="일정 안내 문구 + 스마트폰 캘린더(.ics) 자동 첨부">📅 일정</button>
             <button type="button" class="tool-btn" id="cleanFormatBtn" title="복사한 문서·표의 불필요한 공백·줄바꿈 정리">✨ 서식정리</button>
             <button type="button" class="tool-btn" id="composerQrBtn" title="입력한 내용을 즉시 QR 코드로 표시">📱 QR</button>
@@ -493,6 +509,77 @@
             <button type="button" class="btn-secondary modal-close" data-close="captureModal">취소</button>
             <button type="button" class="btn-secondary" id="captureAttachBtn">📎 첨부만 하기</button>
             <button type="button" class="btn-primary" id="captureSendNowBtn">📤 바로 전송</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 서식 공지 편집기 (글자체·색상·굵기·형광펜 → 서식 뷰어 링크 / 공지 카드 이미지) -->
+  <div class="modal-backdrop" id="richEditorModal" hidden>
+    <div class="modal-card rich-modal-card" role="dialog" aria-modal="true" aria-labelledby="richModalTitle">
+      <div class="modal-header">
+        <h3 id="richModalTitle">🎨 서식 공지 작성 (글자체 · 색상 · 굵기 · 카드 이미지)</h3>
+        <button type="button" class="icon-btn modal-close" data-close="richEditorModal" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="rich-toolbar">
+          <select id="richFontSelect" class="mini-select" title="글자체">
+            <option value="'Pretendard', 'Malgun Gothic', sans-serif">고딕체 (기본)</option>
+            <option value="'Batang', 'Gowun Batang', Georgia, serif">명조체 (바탕)</option>
+            <option value="'Gulim', 'Apple SD Gothic Neo', sans-serif">둥근 고딕</option>
+            <option value="'D2Coding', 'Consolas', monospace">고정폭 (표/코드)</option>
+          </select>
+          <select id="richSizeSelect" class="mini-select" title="글자 크기">
+            <option value="2">작게</option>
+            <option value="3" selected>보통</option>
+            <option value="5">크게</option>
+            <option value="6">제목</option>
+          </select>
+          <div class="rich-btn-group">
+            <button type="button" class="rich-cmd-btn" data-cmd="bold" title="굵게"><strong>B</strong></button>
+            <button type="button" class="rich-cmd-btn" data-cmd="italic" title="기울임"><em>I</em></button>
+            <button type="button" class="rich-cmd-btn" data-cmd="underline" title="밑줄"><u>U</u></button>
+            <button type="button" class="rich-cmd-btn" data-cmd="strikeThrough" title="취소선"><s>S</s></button>
+          </div>
+          <div class="rich-btn-group">
+            <button type="button" class="rich-cmd-btn" data-cmd="justifyLeft" title="왼쪽 정렬">좌</button>
+            <button type="button" class="rich-cmd-btn" data-cmd="justifyCenter" title="가운데 정렬">중</button>
+          </div>
+          <div class="rich-swatches" title="글자 색상">
+            <span class="swatch-label">글자</span>
+            <button type="button" class="color-dot" data-fore-color="#191919" style="background:#191919" title="검정"></button>
+            <button type="button" class="color-dot" data-fore-color="#E03131" style="background:#E03131" title="빨강"></button>
+            <button type="button" class="color-dot" data-fore-color="#1971C2" style="background:#1971C2" title="파랑"></button>
+            <button type="button" class="color-dot" data-fore-color="#2B8A3E" style="background:#2B8A3E" title="초록"></button>
+            <button type="button" class="color-dot" data-fore-color="#6741D9" style="background:#6741D9" title="보라"></button>
+            <button type="button" class="color-dot" data-fore-color="#666A73" style="background:#666A73" title="회색"></button>
+          </div>
+          <div class="rich-swatches" title="형광펜 배경색">
+            <span class="swatch-label">형광펜</span>
+            <button type="button" class="color-dot" data-hilite-color="transparent" style="background:#fff;border:1px dashed #999" title="없음">✕</button>
+            <button type="button" class="color-dot" data-hilite-color="#FFF3BF" style="background:#FFF3BF" title="노랑"></button>
+            <button type="button" class="color-dot" data-hilite-color="#FFE3E3" style="background:#FFE3E3" title="연분홍"></button>
+            <button type="button" class="color-dot" data-hilite-color="#D0EBFF" style="background:#D0EBFF" title="연하늘"></button>
+          </div>
+          <select id="richCardThemeSelect" class="mini-select" title="공지 카드 배경 스타일">
+            <option value="white">카드: 깔끔 화이트</option>
+            <option value="kakao">카드: 카카오 옐로우</option>
+            <option value="cream">카드: 크림 노트</option>
+            <option value="navy">카드: 공식 네이비</option>
+          </select>
+        </div>
+
+        <input type="text" id="richTitleInput" class="text-input" maxlength="60" placeholder="공지 제목 (선택, 예: [필독] 주간 업무 안내)" />
+        <div id="richEditorArea" class="rich-editor-area theme-white" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="여기에 내용을 작성하고 글자를 드래그해 색상·굵기·크기를 꾸며 보세요..."></div>
+
+        <p class="field-hint">💡 카카오톡 일반 텍스트는 색깔·굵기를 지원하지 않으므로, 아래 <strong>서식 뷰어 링크</strong> 또는 <strong>공지 카드 이미지(.png)</strong>로 보내면 꾸민 그대로 전달됩니다.</p>
+
+        <div class="modal-footer" style="flex-wrap:wrap">
+          <button type="button" class="btn-secondary" id="richToPlainBtn">📝 일반 글로 넣기</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-secondary" id="richToImageBtn">🖼️ 카드 이미지 첨부</button>
+            <button type="button" class="btn-primary" id="richSendViewerBtn">🔗 서식 뷰어 링크 전송</button>
           </div>
         </div>
       </div>
